@@ -1,9 +1,13 @@
 package model;
 
+/**
+ * Một zombie cụ thể trong trận chiến.
+ */
 public class Zombie {
 
     public enum State {
         IDLE,
+        DETECT,
         CHASE,
         ATTACK,
         DEAD
@@ -15,7 +19,12 @@ public class Zombie {
     private State state;
     private double distanceToPlayer;
     private double attackCooldown;
+    /** Thời gian phản ứng còn lại (giây) khi đang ở trạng thái DETECT. */
+    private double detectTimer;
 
+    /**
+     * Tạo zombie mới với máu đầy và trạng thái IDLE.
+     */
     public Zombie(int id, ZombieType type, double distanceToPlayer) {
         this(id, type, type.getMaxHp(), State.IDLE, distanceToPlayer, 0.0);
     }
@@ -68,6 +77,14 @@ public class Zombie {
 
     public void setAttackCooldown(double attackCooldown) {
         this.attackCooldown = Math.max(0.0, attackCooldown);
+    }
+
+    public double getDetectTimer() {
+        return detectTimer;
+    }
+
+    public void setDetectTimer(double detectTimer) {
+        this.detectTimer = Math.max(0.0, detectTimer);
     }
 
     public boolean isDead() {

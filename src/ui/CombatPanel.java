@@ -1,0 +1,1598 @@
+package ui;
+
+import combat.CombatAction;
+import combat.CombatEncounter;
+import combat.CombatEngine;
+import combat.CombatSnapshot;
+import combat.EncounterRequest;
+import model.Zombie;
+import model.ZombieType;
+
+import javax.swing.JFrame;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import java.awt.AlphaComposite;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GradientPaint;
+import java.awt.LinearGradientPaint;
+import java.awt.Paint;
+import java.awt.RadialGradientPaint;
+import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Arc2D;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Màn hình chiến đấu góc nhìn thứ nhất 2.5D vẽ bằng Java2D.
+ *
+ * <p><b>Tách biệt UI và Logic:</b> panel chỉ <i>đọc</i> trạng thái trận (snapshot và các getter
+ * của {@link CombatEncounter}) để vẽ. Mọi thay đổi trạng thái đi qua đúng hai lối:
+ * {@link CombatEngine#tick} (mỗi khung hình) và {@link CombatEngine#applyAction} (khi bấm phím).
+ * UI không tự tính sát thương, không tự trừ máu hay đạn.
+ *
+ * <p>Những thứ chỉ có ở UI (thuần hiển thị, engine không biết): góc xoay camera khi bấm A/D,
+ * hướng đứng của từng zombie trên màn hình, và các hiệu ứng (giật súng, loé sáng, zombie ngã...).
+ * Engine không có khái niệm hướng, nên xoay camera <b>không</b> ảnh hưởng việc bắn trúng ai.
+ *
+ * <p>Phím: A/D xoay, Space bắn, F dao, B bom, H hồi máu, E serum, P tạm dừng.
+ */
+@SuppressWarnings({"serial", "this-escape"})
+public class CombatPanel extends JPanel {
+
+    private static final long serialVersionUID = 1L;
+
+    // ===================== Khung hình =====================
+    private static final int FRAME_MS = 16;
+
+    // ===================== Camera / phối cảnh =====================
+    /** Vị trí đường chân trời theo tỉ lệ chiều cao panel. */
+    private static final double HORIZON = 0.42;
+    /** Tiêu cự = FOCAL * chiều cao panel (px). Với 1.42, zombie cao 1.8m ở cách 1.5m cao ~0.8 panel. */
+    private static final double FOCAL = 1.42;
+    private static final double CAM_HEIGHT = 1.2;
+    /** Độ sâu camera = khoảng cách zombie + hằng số này (để zombie sát mặt không phóng vô cực). */
+    private static final double DEPTH_OFFSET = 1.7;
+    private static final double ZOMBIE_UNIT_M = 1.8;
+    private static final double NEAR = 0.6;
+    private static final double MAX_YAW = 0.5;
+
+    // ===================== Bố cục đường phố =====================
+    private static final double ROAD_HALF = 3.4;
+    private static final double WALL_LAT = 5.6;
+    private static final double FAR = 400.0;
+
+    private static final Color FOG = new Color(72, 52, 64);
+    private static final Color RED_FLASH = new Color(200, 30, 30);
+
+    // ===================== Trạng thái trận (chỉ đọc, đổi qua engine) =====================
+    private final CombatEngine engine;
+    private final CombatEncounter encounter;
+    private CombatSnapshot snapshot;
+
+    // ===================== Vòng lặp & input =====================
+    private final Timer timer;
+    private final Set<Integer> held = new HashSet<>();
+    private final Map<Integer, Timer> pendingRelease = new HashMap<>();
+    private final Random fxRandom = new Random(1234);
+
+    // ===================== Trạng thái chỉ dùng để vẽ =====================
+    private double yaw;
+    private double animMs;
+    private double shakeX;
+    private double shakeY;
+    private double muzzle;
+    private double recoil;
+    private double slash;
+    private double bombFlash;
+    private double healFlash;
+    private double hurt;
+    private double shake;
+    private double serumPulse;
+    private int lastPlayerHp;
+    private final Map<Integer, Integer> lastHp = new HashMap<>();
+    private final Map<Integer, Double> hitFlash = new HashMap<>();
+    private final Map<Integer, Placement> lastPlacement = new HashMap<>();
+    private final List<DeathFx> deaths = new ArrayList<>();
+
+    // ===================== Tham số khung vẽ hiện tại (cập nhật mỗi lần paint) =====================
+    private double cx;
+    private double horizon;
+    private double focal;
+    private double cosY = 1;
+    private double sinY = 0;
+
+    // Màu pha khi vẽ zombie
+    private double tintFlash;
+    private double tintRed;
+    private double tintFog;
+
+    // ===================== Dữ liệu cảnh dựng sẵn =====================
+    private final List<Tower> skyline = new ArrayList<>();
+    private final List<Building> buildings = new ArrayList<>();
+    private final double[][] stars = new double[70][3];
+
+    // =====================================================================
+    //  Khởi tạo
+    // =====================================================================
+
+    /** Tạo panel và bắt đầu một trận mới bằng {@link CombatEngine#startEncounter}. */
+    public CombatPanel(CombatEngine engine, EncounterRequest request) {
+        this(engine, Objects.requireNonNull(engine, "engine").startEncounter(request));
+    }
+
+    /** Tạo panel hiển thị một trận đã có sẵn (ví dụ do GameEngine tạo). */
+    public CombatPanel(CombatEngine engine, CombatEncounter encounter) {
+        this.engine = Objects.requireNonNull(engine, "engine");
+        this.encounter = Objects.requireNonNull(encounter, "encounter");
+        // tick với deltaMs = 0 không đổi gì, chỉ trả về snapshot hiện tại.
+        this.snapshot = engine.tick(encounter, 0);
+        this.lastPlayerHp = snapshot.getPlayerHp();
+
+        setPreferredSize(new Dimension(960, 600));
+        setMinimumSize(new Dimension(640, 400));
+        setBackground(Color.BLACK);
+        setFocusable(true);
+        addKeyListener(new InputHandler());
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                requestFocusInWindow();
+            }
+        });
+        addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                releaseAllKeys();
+            }
+        });
+
+        timer = new Timer(FRAME_MS, e -> onFrame());
+        buildScenery();
+        observe();
+    }
+
+    public CombatEngine getEngine() {
+        return engine;
+    }
+
+    public CombatEncounter getEncounter() {
+        return encounter;
+    }
+
+    /** Snapshot mới nhất mà panel đang hiển thị. */
+    public CombatSnapshot getSnapshot() {
+        return snapshot;
+    }
+
+    /** Bắt đầu vòng lặp khung hình (tự gọi khi panel được thêm vào cửa sổ). */
+    public void start() {
+        if (!timer.isRunning()) {
+            timer.start();
+        }
+    }
+
+    /** Dừng vòng lặp khung hình (tự gọi khi panel bị gỡ khỏi cửa sổ). */
+    public void stop() {
+        timer.stop();
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        start();
+        SwingUtilities.invokeLater(this::requestFocusInWindow);
+    }
+
+    @Override
+    public void removeNotify() {
+        stop();
+        releaseAllKeys();
+        super.removeNotify();
+    }
+
+    // =====================================================================
+    //  Vòng lặp khung hình
+    // =====================================================================
+
+    /** Một khung hình: engine tick 16ms, cập nhật hiệu ứng, vẽ lại. (package-private để test.) */
+    void onFrame() {
+        snapshot = engine.tick(encounter, FRAME_MS);
+
+        boolean paused = snapshot.isPaused();
+        boolean running = !paused && !snapshot.isFinished();
+        if (running) {
+            animMs += FRAME_MS;
+            double target = 0;
+            if (held.contains(KeyEvent.VK_A)) {
+                target -= MAX_YAW;
+            }
+            if (held.contains(KeyEvent.VK_D)) {
+                target += MAX_YAW;
+            }
+            yaw += (target - yaw) * (target == 0 ? 0.10 : 0.13);
+        }
+        if (!paused) {
+            decayEffects();
+        }
+        observe();
+        repaint();
+    }
+
+    private void decayEffects() {
+        muzzle = Math.max(0, muzzle - FRAME_MS / 90.0);
+        recoil = Math.max(0, recoil - FRAME_MS / 160.0);
+        slash = Math.max(0, slash - FRAME_MS / 260.0);
+        bombFlash = Math.max(0, bombFlash - FRAME_MS / 550.0);
+        healFlash = Math.max(0, healFlash - FRAME_MS / 450.0);
+        hurt = Math.max(0, hurt - FRAME_MS / 550.0);
+        shake = Math.max(0, shake - FRAME_MS / 300.0);
+        serumPulse = Math.max(0, serumPulse - FRAME_MS / 600.0);
+        double mag = shake * shake;
+        shakeX = (fxRandom.nextDouble() * 2 - 1) * mag;
+        shakeY = (fxRandom.nextDouble() * 2 - 1) * mag;
+        for (Map.Entry<Integer, Double> en : hitFlash.entrySet()) {
+            en.setValue(Math.max(0, en.getValue() - FRAME_MS / 150.0));
+        }
+        Iterator<DeathFx> it = deaths.iterator();
+        while (it.hasNext()) {
+            DeathFx d = it.next();
+            d.age += FRAME_MS;
+            if (d.age > DeathFx.LIFE_MS) {
+                it.remove();
+            }
+        }
+    }
+
+    /**
+     * So sánh snapshot mới với khung trước để kích hoạt hiệu ứng (chỉ quan sát, không tính toán
+     * luật chơi): máu người chơi giảm, máu zombie giảm, zombie biến mất khỏi danh sách (đã chết).
+     */
+    private void observe() {
+        int hp = snapshot.getPlayerHp();
+        if (hp < lastPlayerHp) {
+            hurt = 1;
+            shake = Math.max(shake, 0.5);
+        }
+        lastPlayerHp = hp;
+
+        Set<Integer> seen = new HashSet<>();
+        for (Zombie z : snapshot.getActiveZombies()) {
+            seen.add(z.getId());
+            Integer prev = lastHp.put(z.getId(), z.getCurrentHp());
+            if (prev != null && z.getCurrentHp() < prev) {
+                hitFlash.put(z.getId(), 1.0);
+            }
+        }
+        Iterator<Map.Entry<Integer, Placement>> it = lastPlacement.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Integer, Placement> en = it.next();
+            if (!seen.contains(en.getKey())) {
+                deaths.add(new DeathFx(en.getValue()));
+                it.remove();
+            }
+        }
+        lastHp.keySet().retainAll(seen);
+        hitFlash.keySet().retainAll(seen);
+    }
+
+    // =====================================================================
+    //  Điều khiển bàn phím
+    // =====================================================================
+
+    /**
+     * Gửi một hành động cho engine, rồi so sánh trước/sau để biết hành động có thực sự diễn ra
+     * hay không (engine có thể bỏ qua vì hồi chiêu, hết đạn...) và bật hiệu ứng tương ứng.
+     */
+    private void perform(CombatAction action) {
+        int ammoBefore = snapshot.getAmmoCount();
+        int bombsBefore = encounter.getBombCount();
+        int medkitsBefore = encounter.getMedkitCount();
+        int serumsBefore = encounter.getSerumCount();
+        boolean knifeReady = encounter.getKnifeCooldownMs() <= 0;
+
+        snapshot = engine.applyAction(encounter, action);
+
+        if (snapshot.getAmmoCount() < ammoBefore) {
+            muzzle = 1;
+            recoil = 1;
+            shake = Math.max(shake, 0.3);
+        }
+        if (encounter.getBombCount() < bombsBefore) {
+            bombFlash = 1;
+            shake = 1;
+        }
+        if (encounter.getMedkitCount() < medkitsBefore) {
+            healFlash = 1;
+        }
+        if (encounter.getSerumCount() < serumsBefore) {
+            serumPulse = 1;
+        }
+        if (action == CombatAction.KNIFE && knifeReady && encounter.getKnifeCooldownMs() > 0) {
+            slash = 1;
+        }
+        if (action == CombatAction.PAUSE) {
+            // Hiệu ứng loé ngắn không được đóng băng giữa chừng khi tạm dừng.
+            muzzle = 0;
+            recoil = 0;
+            slash = 0;
+            bombFlash = 0;
+            healFlash = 0;
+        }
+        observe();
+        repaint();
+    }
+
+    private void releaseAllKeys() {
+        for (Timer t : pendingRelease.values()) {
+            t.stop();
+        }
+        pendingRelease.clear();
+        held.clear();
+    }
+
+    private final class InputHandler extends KeyAdapter {
+
+        @Override
+        public void keyPressed(KeyEvent e) {
+            int code = e.getKeyCode();
+
+            // Trên một số hệ điều hành, phím giữ lâu sinh ra cặp "nhả giả + nhấn" liên tục.
+            // Nếu nhấn lại trong lúc đang chờ nhả thì coi là phím lặp, không phải lần nhấn mới.
+            Timer pending = pendingRelease.remove(code);
+            boolean repeat;
+            if (pending != null) {
+                pending.stop();
+                repeat = true;
+            } else {
+                repeat = !held.add(code);
+            }
+
+            switch (code) {
+                case KeyEvent.VK_A:
+                case KeyEvent.VK_D:
+                    break; // xoay: xử lý trong onFrame dựa trên tập phím đang giữ
+                case KeyEvent.VK_SPACE:
+                    perform(CombatAction.SHOOT); // giữ phím để bắn liên tục, engine tự giới hạn hồi chiêu
+                    break;
+                case KeyEvent.VK_F:
+                    perform(CombatAction.KNIFE);
+                    break;
+                case KeyEvent.VK_B:
+                    if (!repeat) {
+                        perform(CombatAction.BOMB);
+                    }
+                    break;
+                case KeyEvent.VK_H:
+                    if (!repeat) {
+                        perform(CombatAction.HEAL);
+                    }
+                    break;
+                case KeyEvent.VK_E:
+                    if (!repeat) {
+                        perform(CombatAction.USE_SERUM);
+                    }
+                    break;
+                case KeyEvent.VK_P:
+                    if (!repeat) {
+                        perform(CombatAction.PAUSE);
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        @Override
+        public void keyReleased(KeyEvent e) {
+            final int code = e.getKeyCode();
+            Timer old = pendingRelease.remove(code);
+            if (old != null) {
+                old.stop();
+            }
+            Timer t = new Timer(40, ev -> {
+                pendingRelease.remove(code);
+                held.remove(code);
+            });
+            t.setRepeats(false);
+            pendingRelease.put(code, t);
+            t.start();
+        }
+    }
+
+    // =====================================================================
+    //  Vẽ
+    // =====================================================================
+
+    @Override
+    protected void paintComponent(Graphics g0) {
+        super.paintComponent(g0);
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        Graphics2D g = (Graphics2D) g0.create();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+
+            double u = h / 600.0;
+            cx = w / 2.0;
+            horizon = h * HORIZON;
+            focal = FOCAL * h;
+            cosY = Math.cos(yaw);
+            sinY = Math.sin(yaw);
+
+            AffineTransform base = g.getTransform();
+            g.translate(shakeX * 10 * u, shakeY * 10 * u);
+            drawSky(g, w, h);
+            drawSkyline(g, w);
+            drawGround(g, w, h);
+            drawBuildings(g);
+            drawLamps(g);
+            drawRoadMarks(g);
+            drawFog(g, w, h);
+            drawDeaths(g);
+            drawZombies(g, w, h);
+            g.setTransform(base);
+
+            drawScreenEffects(g, w, h);
+            drawWeapon(g, w, h);
+            drawHud(g, w, h);
+            drawOverlay(g, w, h);
+        } finally {
+            g.dispose();
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    //  Phép chiếu
+    // ---------------------------------------------------------------------
+
+    /** Chiếu điểm (ngang, cao, sâu) trong thế giới ra màn hình; null nếu nằm sau mặt phẳng gần. */
+    private double[] project(double lat, double up, double fwd) {
+        double xp = lat * cosY - fwd * sinY;
+        double zp = fwd * cosY + lat * sinY;
+        if (zp < NEAR) {
+            return null;
+        }
+        return new double[]{cx + focal * xp / zp, horizon + focal * (CAM_HEIGHT - up) / zp, zp};
+    }
+
+    /** Tô một đa giác 3D, cắt theo mặt phẳng gần để không bị méo khi một phần nằm sau camera. */
+    private void fillPoly3D(Graphics2D g, Paint paint, double[]... pts) {
+        int n = pts.length;
+        double[][] cam = new double[n][];
+        for (int i = 0; i < n; i++) {
+            double lat = pts[i][0];
+            double up = pts[i][1];
+            double fwd = pts[i][2];
+            cam[i] = new double[]{lat * cosY - fwd * sinY, up, fwd * cosY + lat * sinY};
+        }
+        List<double[]> out = new ArrayList<>(n + 2);
+        for (int i = 0; i < n; i++) {
+            double[] a = cam[i];
+            double[] b = cam[(i + 1) % n];
+            boolean ain = a[2] >= NEAR;
+            boolean bin = b[2] >= NEAR;
+            if (ain) {
+                out.add(a);
+            }
+            if (ain != bin) {
+                double t = (NEAR - a[2]) / (b[2] - a[2]);
+                out.add(new double[]{a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR});
+            }
+        }
+        if (out.size() < 3) {
+            return;
+        }
+        Path2D.Double path = new Path2D.Double();
+        for (int i = 0; i < out.size(); i++) {
+            double[] c = out.get(i);
+            double sx = cx + focal * c[0] / c[2];
+            double sy = horizon + focal * (CAM_HEIGHT - c[1]) / c[2];
+            if (i == 0) {
+                path.moveTo(sx, sy);
+            } else {
+                path.lineTo(sx, sy);
+            }
+        }
+        path.closePath();
+        g.setPaint(paint);
+        g.fill(path);
+    }
+
+    private double screenX(double bearing) {
+        return cx + focal * Math.tan(bearing - yaw);
+    }
+
+    // ---------------------------------------------------------------------
+    //  Bầu trời, đường chân trời, mặt đất
+    // ---------------------------------------------------------------------
+
+    private void drawSky(Graphics2D g, int w, int h) {
+        g.setPaint(new GradientPaint(0, 0, new Color(8, 8, 22), 0, (float) horizon, new Color(140, 62, 56)));
+        g.fill(new Rectangle2D.Double(0, 0, w, horizon + 2));
+
+        // Sao
+        for (double[] s : stars) {
+            double bearing = s[0];
+            double x = screenX(bearing);
+            if (x < -4 || x > w + 4) {
+                continue;
+            }
+            double y = s[1] * horizon * 0.7;
+            double tw = 0.5 + 0.5 * Math.sin(animMs / 500.0 + s[2] * 40);
+            g.setColor(new Color(255, 240, 220, (int) (60 + 120 * tw * s[2])));
+            double r = 0.8 + 1.4 * s[2];
+            g.fill(new Ellipse2D.Double(x - r, y - r, r * 2, r * 2));
+        }
+
+        // Mặt trăng
+        double mx = screenX(-0.32);
+        double my = horizon * 0.30;
+        double mr = h * 0.045;
+        g.setPaint(new RadialGradientPaint((float) mx, (float) my, (float) (mr * 3.2),
+                new float[]{0f, 1f}, new Color[]{new Color(255, 230, 200, 90), new Color(255, 230, 200, 0)}));
+        g.fill(new Ellipse2D.Double(mx - mr * 3.2, my - mr * 3.2, mr * 6.4, mr * 6.4));
+        g.setColor(new Color(250, 232, 214));
+        g.fill(new Ellipse2D.Double(mx - mr, my - mr, mr * 2, mr * 2));
+        g.setColor(new Color(220, 196, 180));
+        g.fill(new Ellipse2D.Double(mx - mr * 0.35, my - mr * 0.1, mr * 0.5, mr * 0.5));
+        g.fill(new Ellipse2D.Double(mx + mr * 0.15, my - mr * 0.6, mr * 0.35, mr * 0.35));
+    }
+
+    private void drawSkyline(Graphics2D g, int w) {
+        for (Tower t : skyline) {
+            double x0 = screenX(t.phi);
+            double x1 = screenX(t.phi + t.width);
+            if (x1 < 0 || x0 > w) {
+                continue;
+            }
+            double top = horizon - focal * t.height / t.dist;
+            int shade = (int) (20 + 26 * t.tone);
+            g.setColor(new Color(shade + 10, shade, shade + 12));
+            g.fill(new Rectangle2D.Double(x0, top, x1 - x0 + 1, horizon - top + 2));
+            // vài ô cửa sáng
+            if (x1 - x0 > 14) {
+                g.setColor(new Color(255, 190, 90, 70));
+                int rows = (int) ((horizon - top) / 12);
+                for (int r = 1; r < rows; r++) {
+                    for (int c = 0; c < 3; c++) {
+                        if (((t.seed >> (r * 3 + c)) & 3) == 0) {
+                            g.fill(new Rectangle2D.Double(x0 + 4 + c * (x1 - x0 - 8) / 3.0, top + r * 12, 4, 5));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void drawGround(Graphics2D g, int w, int h) {
+        g.setPaint(new GradientPaint(0, (float) horizon, new Color(46, 40, 44), 0, h, new Color(14, 13, 16)));
+        g.fill(new Rectangle2D.Double(0, horizon, w, h - horizon));
+
+        Color sidewalk = new Color(74, 70, 74);
+        Color road = new Color(34, 33, 38);
+        Color curb = new Color(110, 104, 100);
+        fillPoly3D(g, sidewalk, new double[]{-WALL_LAT, 0, 0}, new double[]{-ROAD_HALF, 0, 0},
+                new double[]{-ROAD_HALF, 0, FAR}, new double[]{-WALL_LAT, 0, FAR});
+        fillPoly3D(g, sidewalk, new double[]{ROAD_HALF, 0, 0}, new double[]{WALL_LAT, 0, 0},
+                new double[]{WALL_LAT, 0, FAR}, new double[]{ROAD_HALF, 0, FAR});
+        fillPoly3D(g, road, new double[]{-ROAD_HALF, 0, 0}, new double[]{ROAD_HALF, 0, 0},
+                new double[]{ROAD_HALF, 0, FAR}, new double[]{-ROAD_HALF, 0, FAR});
+        fillPoly3D(g, curb, new double[]{-ROAD_HALF - 0.18, 0, 0}, new double[]{-ROAD_HALF, 0, 0},
+                new double[]{-ROAD_HALF, 0, FAR}, new double[]{-ROAD_HALF - 0.18, 0, FAR});
+        fillPoly3D(g, curb, new double[]{ROAD_HALF, 0, 0}, new double[]{ROAD_HALF + 0.18, 0, 0},
+                new double[]{ROAD_HALF + 0.18, 0, FAR}, new double[]{ROAD_HALF, 0, FAR});
+    }
+
+    private void drawRoadMarks(Graphics2D g) {
+        Color line = new Color(214, 190, 80);
+        Color white = new Color(190, 190, 190);
+        // vạch giữa đường (đứt đoạn)
+        for (int k = 0; k < 45; k++) {
+            double z0 = 2 + k * 5.0;
+            fillPoly3D(g, line, new double[]{-0.1, 0, z0}, new double[]{0.1, 0, z0},
+                    new double[]{0.1, 0, z0 + 2.5}, new double[]{-0.1, 0, z0 + 2.5});
+        }
+        // vạch mép đường
+        double e = ROAD_HALF - 0.25;
+        fillPoly3D(g, white, new double[]{-e - 0.06, 0, 0}, new double[]{-e + 0.06, 0, 0},
+                new double[]{-e + 0.06, 0, FAR}, new double[]{-e - 0.06, 0, FAR});
+        fillPoly3D(g, white, new double[]{e - 0.06, 0, 0}, new double[]{e + 0.06, 0, 0},
+                new double[]{e + 0.06, 0, FAR}, new double[]{e - 0.06, 0, FAR});
+        // vạch qua đường
+        for (int i = 0; i < 8; i++) {
+            double x0 = -ROAD_HALF + 0.35 + i * 0.82;
+            fillPoly3D(g, new Color(170, 170, 170, 200), new double[]{x0, 0, 21}, new double[]{x0 + 0.45, 0, 21},
+                    new double[]{x0 + 0.45, 0, 24}, new double[]{x0, 0, 24});
+        }
+    }
+
+    private void drawBuildings(Graphics2D g) {
+        for (int i = buildings.size() - 1; i >= 0; i--) {
+            Building b = buildings.get(i);
+            double lat = b.side * WALL_LAT;
+            int base = (int) (24 + 20 * b.tone);
+            Color wall = new Color(base, base + 2, base + 8);
+            fillPoly3D(g, wall, new double[]{lat, 0, b.z0}, new double[]{lat, 0, b.z1},
+                    new double[]{lat, b.height, b.z1}, new double[]{lat, b.height, b.z0});
+            // gờ mái
+            fillPoly3D(g, new Color(base - 8, base - 8, base - 2), new double[]{lat, b.height - 0.6, b.z0},
+                    new double[]{lat, b.height - 0.6, b.z1}, new double[]{lat, b.height, b.z1},
+                    new double[]{lat, b.height, b.z0});
+            // cửa ra vào tầng trệt
+            double pitch = (b.z1 - b.z0) / 3.0;
+            fillPoly3D(g, new Color(10, 10, 14), new double[]{lat, 0, b.z0 + pitch + 0.2},
+                    new double[]{lat, 0, b.z0 + pitch + 1.4}, new double[]{lat, 2.3, b.z0 + pitch + 1.4},
+                    new double[]{lat, 2.3, b.z0 + pitch + 0.2});
+            // cửa sổ
+            for (int r = 0; r < b.rows; r++) {
+                for (int c = 0; c < 3; c++) {
+                    double wz0 = b.z0 + 0.45 + c * pitch;
+                    double u0 = 3.2 + r * 3.0;
+                    boolean lit = ((b.litMask >> (r * 3 + c)) & 1L) != 0;
+                    Color wc = lit ? new Color(236, 188, 96, 205) : new Color(8, 9, 14);
+                    fillPoly3D(g, wc, new double[]{lat, u0, wz0}, new double[]{lat, u0, wz0 + 1.2},
+                            new double[]{lat, u0 + 1.6, wz0 + 1.2}, new double[]{lat, u0 + 1.6, wz0});
+                }
+            }
+        }
+    }
+
+    private void drawLamps(Graphics2D g) {
+        Color pole = new Color(18, 18, 22);
+        for (int k = 6; k >= 0; k--) {
+            double fwd = 7 + 16 * k;
+            for (int side = -1; side <= 1; side += 2) {
+                double lat = side * 4.2;
+                fillPoly3D(g, pole, new double[]{lat - 0.07, 0, fwd}, new double[]{lat + 0.07, 0, fwd},
+                        new double[]{lat + 0.07, 4.6, fwd}, new double[]{lat - 0.07, 4.6, fwd});
+                fillPoly3D(g, pole, new double[]{lat - 0.5 * side, 4.55, fwd}, new double[]{lat + 0.07, 4.55, fwd},
+                        new double[]{lat + 0.07, 4.7, fwd}, new double[]{lat - 0.5 * side, 4.7, fwd});
+                double[] head = project(lat - 0.45 * side, 4.5, fwd);
+                if (head != null && head[2] > 1.0) {
+                    double r = Math.max(5, focal * 2.4 / head[2]);
+                    g.setPaint(new RadialGradientPaint((float) head[0], (float) head[1], (float) r,
+                            new float[]{0f, 0.25f, 1f},
+                            new Color[]{new Color(255, 236, 170, 235), new Color(255, 200, 110, 110),
+                                    new Color(255, 170, 80, 0)}));
+                    g.fill(new Ellipse2D.Double(head[0] - r, head[1] - r, r * 2, r * 2));
+                }
+            }
+        }
+    }
+
+    private void drawFog(Graphics2D g, int w, int h) {
+        double top = horizon - 0.10 * h;
+        double bottom = horizon + 0.14 * h;
+        g.setPaint(new LinearGradientPaint(0, (float) top, 0, (float) bottom, new float[]{0f, 0.42f, 1f},
+                new Color[]{new Color(FOG.getRed(), FOG.getGreen(), FOG.getBlue(), 0),
+                        new Color(FOG.getRed() + 40, FOG.getGreen() + 25, FOG.getBlue() + 20, 190),
+                        new Color(FOG.getRed(), FOG.getGreen(), FOG.getBlue(), 0)}));
+        g.fill(new Rectangle2D.Double(0, top, w, bottom - top));
+    }
+
+    // ---------------------------------------------------------------------
+    //  Zombie
+    // ---------------------------------------------------------------------
+
+    private static double heightMul(ZombieType type) {
+        switch (type) {
+            case TANK:
+                return 1.25;
+            case RUNNER:
+                return 0.97;
+            default:
+                return 1.0;
+        }
+    }
+
+    /** Hướng đứng của zombie trên màn hình (chỉ để hiển thị): cố định theo id, cộng chút đung đưa. */
+    private double bearing(Zombie z, double t) {
+        int hsh = z.getId() * 0x9E3779B1;
+        hsh ^= hsh >>> 15;
+        hsh *= 0x85EBCA6B;
+        hsh ^= hsh >>> 13;
+        double frac = (hsh & 0xFFFF) / 65535.0;
+        double sway = z.getState() == Zombie.State.IDLE ? 0 : 0.012 * Math.sin(t * 2.2 + z.getId());
+        return (frac - 0.5) * 0.9 + sway;
+    }
+
+    private void drawZombies(Graphics2D g, int w, int h) {
+        lastPlacement.clear();
+        double t = animMs / 1000.0;
+        List<Draw> draws = new ArrayList<>();
+        int leftCount = 0;
+        int rightCount = 0;
+        double leftNear = Double.MAX_VALUE;
+        double rightNear = Double.MAX_VALUE;
+
+        for (Zombie z : snapshot.getActiveZombies()) {
+            if (z.isDead()) {
+                continue;
+            }
+            double d = Math.max(0.8, z.getDistanceToPlayer());
+            double zc = d + DEPTH_OFFSET;
+            double lat = zc * Math.tan(bearing(z, t));
+            double xp = lat * cosY - zc * sinY;
+            double zp = zc * cosY + lat * sinY;
+            boolean left = xp < 0;
+            if (zp < NEAR) {
+                if (left) {
+                    leftCount++;
+                    leftNear = Math.min(leftNear, d);
+                } else {
+                    rightCount++;
+                    rightNear = Math.min(rightNear, d);
+                }
+                continue;
+            }
+            double s = focal / zp;
+            double hpx = ZOMBIE_UNIT_M * heightMul(z.getType()) * s;
+            double sx = cx + xp * s;
+            double fy = horizon + CAM_HEIGHT * s;
+            if (sx + hpx * 0.6 < 0) {
+                leftCount++;
+                leftNear = Math.min(leftNear, d);
+                continue;
+            }
+            if (sx - hpx * 0.6 > w) {
+                rightCount++;
+                rightNear = Math.min(rightNear, d);
+                continue;
+            }
+            draws.add(new Draw(z, sx, fy, hpx, zp, d));
+        }
+
+        draws.sort(Comparator.comparingDouble((Draw dr) -> dr.zp).reversed());
+        for (Draw dr : draws) {
+            drawOneZombie(g, dr, t);
+        }
+
+        if (leftCount > 0) {
+            drawEdgeArrow(g, true, leftCount, leftNear, w, h);
+        }
+        if (rightCount > 0) {
+            drawEdgeArrow(g, false, rightCount, rightNear, w, h);
+        }
+    }
+
+    private void drawOneZombie(Graphics2D g, Draw dr, double t) {
+        Zombie z = dr.zombie;
+        ZombieType type = z.getType();
+        Zombie.State st = z.getState();
+        double hpx = dr.hpx;
+
+        lastPlacement.put(z.getId(), new Placement(z.getId(), type, dr.sx, dr.fy, hpx, dr.distance * 3.2 + z.getId()));
+
+        // bóng dưới chân
+        g.setColor(new Color(0, 0, 0, 110));
+        double shw = hpx * (type == ZombieType.TANK ? 0.42 : 0.30);
+        g.fill(new Ellipse2D.Double(dr.sx - shw, dr.fy - hpx * 0.025, shw * 2, hpx * 0.05));
+
+        tintFog = Math.min(0.6, Math.max(0, (dr.distance - 4) / 22.0));
+        tintRed = st == Zombie.State.ATTACK ? 0.14 : 0;
+        Double fl = hitFlash.get(z.getId());
+        tintFlash = fl == null ? 0 : Math.min(1, fl) * 0.85;
+
+        double phase = dr.distance * 3.2 + z.getId();
+        double sway = Math.sin(t * 1.6 + z.getId() * 1.7) * 0.02;
+        double lean = (type == ZombieType.RUNNER && st != Zombie.State.IDLE) ? 0.10 : 0;
+        double lunge = st == Zombie.State.ATTACK ? 1.0 + 0.025 * Math.sin(t * 14 + z.getId()) : 1.0;
+        drawBody(g, type, st, dr.sx, dr.fy, hpx * lunge, phase, t + z.getId(), sway + lean, 1.0);
+        tintFlash = 0;
+        tintRed = 0;
+        tintFog = 0;
+
+        drawZombieOverhead(g, z, dr, t);
+    }
+
+    /** Vẽ thân zombie trong hệ toạ độ đơn vị (chân ở gốc, đỉnh đầu ở y = -1). */
+    private void drawBody(Graphics2D g, ZombieType type, Zombie.State st, double x, double fy, double hpx,
+                          double phase, double t, double rotate, double alpha) {
+        AffineTransform old = g.getTransform();
+        java.awt.Composite oldComp = g.getComposite();
+        if (alpha < 1) {
+            g.setComposite(AlphaComposite.SrcOver.derive((float) Math.max(0, alpha)));
+        }
+        g.translate(x, fy);
+        g.rotate(rotate);
+        g.scale(hpx, hpx);
+        switch (type) {
+            case RUNNER:
+                drawRunner(g, st, phase, t);
+                break;
+            case TANK:
+                drawTank(g, st, phase, t);
+                break;
+            default:
+                drawWalker(g, st, phase, t);
+                break;
+        }
+        g.setTransform(old);
+        g.setComposite(oldComp);
+    }
+
+    private static double[] handPose(Zombie.State st, double t, double rest, double reach, double raise) {
+        switch (st) {
+            case DETECT:
+                return new double[]{reach, raise + 0.10};
+            case CHASE:
+                return new double[]{reach, reach > 0 ? rest - 0.14 : rest};
+            case ATTACK:
+                return new double[]{reach + 0.04, raise + 0.05 * Math.sin(t * 14)};
+            default:
+                return new double[]{reach - 0.02, rest};
+        }
+    }
+
+    private void drawWalker(Graphics2D g, Zombie.State st, double ph, double t) {
+        Color skin = new Color(128, 160, 112);
+        Color shirt = new Color(70, 86, 128);
+        Color pants = new Color(58, 48, 42);
+        double s = Math.sin(ph);
+        double bob = Math.abs(s) * 0.012;
+        double legL = Math.max(0, s) * 0.03;
+        double legR = Math.max(0, -s) * 0.03;
+
+        fill(g, new RoundRectangle2D.Double(-0.135, -0.48, 0.125, 0.48 - legL, 0.04, 0.04), pants);
+        fill(g, new RoundRectangle2D.Double(0.010, -0.48, 0.125, 0.48 - legR, 0.04, 0.04), pants);
+        fill(g, new RoundRectangle2D.Double(-0.145, -0.020 - legL, 0.135, 0.02, 0.01, 0.01), new Color(30, 26, 24));
+        fill(g, new RoundRectangle2D.Double(0.010, -0.020 - legR, 0.135, 0.02, 0.01, 0.01), new Color(30, 26, 24));
+
+        fill(g, new RoundRectangle2D.Double(-0.16, -0.80 - bob, 0.32, 0.34, 0.08, 0.08), shirt);
+        // áo rách và vết máu
+        fill(g, tri(-0.16, -0.46 - bob, -0.10, -0.46 - bob, -0.13, -0.40 - bob), shirt);
+        fill(g, tri(0.00, -0.46 - bob, 0.08, -0.46 - bob, 0.04, -0.39 - bob), shirt);
+        fill(g, new Ellipse2D.Double(-0.02, -0.70 - bob, 0.11, 0.09), new Color(120, 28, 28));
+
+        double[] hp = handPose(st, t, -0.50, 0.21, -0.74);
+        double swing = Math.sin(ph) * 0.03;
+        limb(g, 0.15, -0.76 - bob, hp[0], hp[1] - swing, 0.075, skin);
+        limb(g, -0.15, -0.76 - bob, -hp[0], hp[1] + swing, 0.075, skin);
+        fill(g, new Ellipse2D.Double(hp[0] - 0.04, hp[1] - swing - 0.04, 0.08, 0.08), skin);
+        fill(g, new Ellipse2D.Double(-hp[0] - 0.04, hp[1] + swing - 0.04, 0.08, 0.08), skin);
+
+        double tilt = st == Zombie.State.DETECT ? -0.02 : 0;
+        fill(g, new Ellipse2D.Double(-0.085, -1.00 - bob + tilt, 0.17, 0.19), skin);
+        fill(g, new Arc2D.Double(-0.085, -1.00 - bob + tilt, 0.17, 0.19, 30, 120, Arc2D.CHORD), new Color(40, 34, 30));
+        fill(g, new Ellipse2D.Double(-0.052, -0.93 - bob, 0.030, 0.030), new Color(238, 232, 150));
+        fill(g, new Ellipse2D.Double(0.022, -0.93 - bob, 0.030, 0.030), new Color(238, 232, 150));
+        fill(g, new Ellipse2D.Double(-0.042, -0.922 - bob, 0.012, 0.014), new Color(20, 20, 20));
+        fill(g, new Ellipse2D.Double(0.032, -0.922 - bob, 0.012, 0.014), new Color(20, 20, 20));
+        fill(g, new Ellipse2D.Double(-0.030, -0.870 - bob, 0.060, 0.030), new Color(50, 14, 14));
+    }
+
+    private void drawRunner(Graphics2D g, Zombie.State st, double ph, double t) {
+        Color skin = new Color(196, 192, 104);
+        Color shirt = new Color(158, 36, 36);
+        Color pants = new Color(44, 44, 54);
+        double s = Math.sin(ph * 1.6);
+        double bob = Math.abs(s) * 0.018;
+        double legL = Math.max(0, s) * 0.06;
+        double legR = Math.max(0, -s) * 0.06;
+
+        fill(g, new RoundRectangle2D.Double(-0.085, -0.48, 0.075, 0.48 - legL, 0.03, 0.03), pants);
+        fill(g, new RoundRectangle2D.Double(0.010, -0.48, 0.075, 0.48 - legR, 0.03, 0.03), pants);
+
+        fill(g, new RoundRectangle2D.Double(-0.115, -0.80 - bob, 0.23, 0.34, 0.07, 0.07), shirt);
+        // áo rách để lộ xương sườn
+        fill(g, new RoundRectangle2D.Double(-0.06, -0.66 - bob, 0.12, 0.16, 0.03, 0.03), skin);
+        g.setColor(tint(new Color(150, 146, 74)));
+        g.setStroke(new BasicStroke(0.008f));
+        for (int i = 0; i < 3; i++) {
+            g.draw(new Line2D.Double(-0.05, -0.64 + i * 0.04 - bob, 0.05, -0.64 + i * 0.04 - bob));
+        }
+
+        double[] hp = handPose(st, t, -0.45, 0.19, -0.76);
+        double swing = Math.sin(ph * 1.6) * 0.05;
+        limb(g, 0.115, -0.76 - bob, hp[0], hp[1] - swing, 0.05, skin);
+        limb(g, -0.115, -0.76 - bob, -hp[0], hp[1] + swing, 0.05, skin);
+        for (int side = -1; side <= 1; side += 2) {
+            double hx = side * hp[0];
+            double hy = hp[1] + side * swing;
+            fill(g, tri(hx - 0.04, hy, hx + 0.04, hy, hx, hy + 0.09), skin);
+        }
+
+        fill(g, new Ellipse2D.Double(-0.078, -0.99 - bob, 0.156, 0.18), skin);
+        // mắt đỏ phát sáng
+        fill(g, new Ellipse2D.Double(-0.062, -0.935 - bob, 0.040, 0.026), new Color(255, 40, 30));
+        fill(g, new Ellipse2D.Double(0.022, -0.935 - bob, 0.040, 0.026), new Color(255, 40, 30));
+        // miệng há
+        fill(g, new Ellipse2D.Double(-0.035, -0.885 - bob, 0.070, 0.050), new Color(54, 8, 8));
+        fill(g, tri(-0.03, -0.885 - bob, -0.012, -0.885 - bob, -0.021, -0.865 - bob), new Color(240, 236, 220));
+        fill(g, tri(0.012, -0.885 - bob, 0.03, -0.885 - bob, 0.021, -0.865 - bob), new Color(240, 236, 220));
+    }
+
+    private void drawTank(Graphics2D g, Zombie.State st, double ph, double t) {
+        Color skin = new Color(124, 88, 132);
+        Color skinDark = new Color(96, 66, 104);
+        Color steel = new Color(78, 84, 96);
+        Color steelLight = new Color(122, 130, 144);
+        Color pants = new Color(44, 40, 52);
+        double s = Math.sin(ph * 0.7);
+        double bob = Math.abs(s) * 0.010;
+        double legL = Math.max(0, s) * 0.02;
+        double legR = Math.max(0, -s) * 0.02;
+
+        fill(g, new RoundRectangle2D.Double(-0.275, -0.42, 0.245, 0.42 - legL, 0.06, 0.06), pants);
+        fill(g, new RoundRectangle2D.Double(0.030, -0.42, 0.245, 0.42 - legR, 0.06, 0.06), pants);
+        fill(g, new RoundRectangle2D.Double(-0.285, -0.035 - legL, 0.265, 0.035, 0.015, 0.015), steel);
+        fill(g, new RoundRectangle2D.Double(0.020, -0.035 - legR, 0.265, 0.035, 0.015, 0.015), steel);
+
+        fill(g, new RoundRectangle2D.Double(-0.30, -0.86 - bob, 0.60, 0.48, 0.12, 0.12), skin);
+        // giáp ngực
+        Path2D.Double plate = new Path2D.Double();
+        plate.moveTo(-0.23, -0.84 - bob);
+        plate.lineTo(0.23, -0.84 - bob);
+        plate.lineTo(0.16, -0.50 - bob);
+        plate.lineTo(-0.16, -0.50 - bob);
+        plate.closePath();
+        fill(g, plate, steel);
+        g.setColor(tint(steelLight));
+        g.setStroke(new BasicStroke(0.012f));
+        g.draw(new Line2D.Double(-0.20, -0.82 - bob, 0.20, -0.82 - bob));
+        for (int i = -1; i <= 1; i += 2) {
+            fill(g, new Ellipse2D.Double(i * 0.15 - 0.014, -0.80 - bob, 0.028, 0.028), steelLight);
+            fill(g, new Ellipse2D.Double(i * 0.10 - 0.014, -0.56 - bob, 0.028, 0.028), steelLight);
+        }
+        fill(g, new RoundRectangle2D.Double(-0.30, -0.44 - bob, 0.60, 0.05, 0.02, 0.02), new Color(36, 34, 40));
+
+        double[] hp = handPose(st, t, -0.46, 0.39, -0.70);
+        double swing = Math.sin(ph * 0.7) * 0.02;
+        limb(g, 0.34, -0.76 - bob, hp[0], hp[1] - swing, 0.15, skinDark);
+        limb(g, -0.34, -0.76 - bob, -hp[0], hp[1] + swing, 0.15, skinDark);
+        fill(g, new Ellipse2D.Double(hp[0] - 0.09, hp[1] - swing - 0.09, 0.18, 0.18), skin);
+        fill(g, new Ellipse2D.Double(-hp[0] - 0.09, hp[1] + swing - 0.09, 0.18, 0.18), skin);
+
+        // vai giáp có gai
+        fill(g, new Ellipse2D.Double(-0.46, -0.90 - bob, 0.22, 0.17), steel);
+        fill(g, new Ellipse2D.Double(0.24, -0.90 - bob, 0.22, 0.17), steel);
+        fill(g, tri(-0.42, -0.90 - bob, -0.36, -0.90 - bob, -0.39, -0.97 - bob), steelLight);
+        fill(g, tri(0.30, -0.90 - bob, 0.36, -0.90 - bob, 0.33, -0.97 - bob), steelLight);
+
+        // đầu nhỏ lún giữa hai vai
+        fill(g, new RoundRectangle2D.Double(-0.080, -1.00 - bob, 0.16, 0.15, 0.05, 0.05), skin);
+        fill(g, new Arc2D.Double(-0.085, -1.005 - bob, 0.17, 0.12, 0, 180, Arc2D.CHORD), steel);
+        fill(g, new Ellipse2D.Double(-0.055, -0.945 - bob, 0.035, 0.022), new Color(255, 150, 40));
+        fill(g, new Ellipse2D.Double(0.020, -0.945 - bob, 0.035, 0.022), new Color(255, 150, 40));
+        fill(g, new RoundRectangle2D.Double(-0.045, -0.905 - bob, 0.09, 0.022, 0.01, 0.01), new Color(44, 12, 14));
+    }
+
+    private void fill(Graphics2D g, Shape s, Color c) {
+        g.setColor(tint(c));
+        g.fill(s);
+    }
+
+    private void limb(Graphics2D g, double x1, double y1, double x2, double y2, double width, Color c) {
+        g.setColor(tint(c));
+        g.setStroke(new BasicStroke((float) width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(new Line2D.Double(x1, y1, x2, y2));
+    }
+
+    private static Path2D.Double tri(double x1, double y1, double x2, double y2, double x3, double y3) {
+        Path2D.Double p = new Path2D.Double();
+        p.moveTo(x1, y1);
+        p.lineTo(x2, y2);
+        p.lineTo(x3, y3);
+        p.closePath();
+        return p;
+    }
+
+    private Color tint(Color c) {
+        Color r = c;
+        if (tintFog > 0) {
+            r = mix(r, FOG, tintFog);
+        }
+        if (tintRed > 0) {
+            r = mix(r, RED_FLASH, tintRed);
+        }
+        if (tintFlash > 0) {
+            r = mix(r, Color.WHITE, tintFlash);
+        }
+        return r;
+    }
+
+    private static Color mix(Color a, Color b, double t) {
+        return new Color(
+                (int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * t),
+                (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t),
+                (int) Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t),
+                a.getAlpha());
+    }
+
+    /** Thanh máu, nhãn loại và dấu "!" phía trên đầu zombie. */
+    private void drawZombieOverhead(Graphics2D g, Zombie z, Draw dr, double t) {
+        double hpx = dr.hpx;
+        double ratio = Math.max(0, Math.min(1, z.getCurrentHp() / (double) z.getType().getMaxHp()));
+        double barW = Math.max(30, Math.min(150, hpx * 0.55));
+        double barH = Math.max(4, Math.min(11, hpx * 0.04));
+        double bx = dr.sx - barW / 2;
+        double by = Math.max(2, dr.fy - hpx - barH - Math.max(8, hpx * 0.05));
+
+        g.setColor(new Color(0, 0, 0, 170));
+        g.fill(new RoundRectangle2D.Double(bx - 1.5, by - 1.5, barW + 3, barH + 3, barH, barH));
+        g.setColor(hpColor(ratio));
+        g.fill(new RoundRectangle2D.Double(bx, by, barW * ratio, barH, barH * 0.8, barH * 0.8));
+        g.setColor(new Color(255, 255, 255, 120));
+        g.setStroke(new BasicStroke(1f));
+        g.draw(new RoundRectangle2D.Double(bx - 1.5, by - 1.5, barW + 3, barH + 3, barH, barH));
+
+        if (hpx > 70) {
+            String label = z.getType().name().substring(0, 1);
+            Font f = new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.max(10, Math.min(18, hpx * 0.06)));
+            g.setFont(f);
+            g.setColor(typeColor(z.getType()));
+            g.drawString(label, (float) (bx - g.getFontMetrics().stringWidth(label) - 5), (float) (by + barH));
+        }
+        if (z.getState() == Zombie.State.DETECT) {
+            double pulse = 1 + 0.12 * Math.sin(t * 18);
+            Font f = new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.max(14, Math.min(60, hpx * 0.20 * pulse)));
+            g.setFont(f);
+            g.setColor(new Color(255, 80, 60));
+            String ex = "!";
+            g.drawString(ex, (float) (dr.sx - g.getFontMetrics().stringWidth(ex) / 2.0), (float) (by - barH));
+        }
+    }
+
+    private static Color typeColor(ZombieType type) {
+        switch (type) {
+            case RUNNER:
+                return new Color(255, 120, 100);
+            case TANK:
+                return new Color(190, 150, 230);
+            default:
+                return new Color(170, 220, 150);
+        }
+    }
+
+    private static Color hpColor(double ratio) {
+        if (ratio > 0.5) {
+            return new Color(90, 200, 90);
+        }
+        if (ratio > 0.25) {
+            return new Color(232, 196, 60);
+        }
+        return new Color(226, 62, 54);
+    }
+
+    private void drawEdgeArrow(Graphics2D g, boolean left, int count, double nearest, int w, int h) {
+        double u = h / 600.0;
+        double danger = Math.max(0, Math.min(1, 1 - (nearest - 1.5) / 16.0));
+        int alpha = (int) (110 + 140 * danger);
+        double x = left ? 10 * u : w - 10 * u;
+        double y = h * 0.46;
+        double dir = left ? -1 : 1;
+        Path2D.Double arrow = tri(x, y - 22 * u, x, y + 22 * u, x + dir * 22 * u, y);
+        g.setColor(new Color(235, 60, 50, alpha));
+        g.fill(arrow);
+        Font f = new Font(Font.SANS_SERIF, Font.BOLD, (int) (18 * u));
+        g.setFont(f);
+        String s = "x" + count;
+        FontMetrics fm = g.getFontMetrics();
+        float tx = (float) (left ? x + 26 * u : x - 26 * u - fm.stringWidth(s));
+        text(g, s, tx, (float) (y + 6 * u), f, new Color(255, 190, 180, alpha));
+    }
+
+    // ---------------------------------------------------------------------
+    //  Hiệu ứng zombie chết
+    // ---------------------------------------------------------------------
+
+    private void drawDeaths(Graphics2D g) {
+        for (DeathFx d : deaths) {
+            double k = Math.min(1, d.age / DeathFx.LIFE_MS);
+            Placement p = d.placement;
+            tintFog = 0.15;
+            tintFlash = Math.max(0, 0.6 - k * 1.5);
+            double dir = (p.id % 2 == 0) ? 1 : -1;
+            double ease = 1 - (1 - k) * (1 - k);
+            drawBody(g, p.type, Zombie.State.CHASE, p.sx, p.fy + p.hpx * 0.10 * ease, p.hpx, p.phase, 0,
+                    dir * ease * 1.25, 1 - k);
+            tintFog = 0;
+            tintFlash = 0;
+
+            Random r = new Random(p.id * 7919L);
+            for (int i = 0; i < 9; i++) {
+                double ang = r.nextDouble() * Math.PI * 2;
+                double sp = (0.25 + r.nextDouble() * 0.5) * p.hpx;
+                double px = p.sx + Math.cos(ang) * sp * ease;
+                double py = p.fy - p.hpx * 0.55 + Math.sin(ang) * sp * 0.6 * ease + p.hpx * 0.4 * k * k;
+                double rad = Math.max(2, p.hpx * 0.025 * (1 - k * 0.6));
+                g.setColor(new Color(150, 24, 24, (int) (200 * (1 - k))));
+                g.fill(new Ellipse2D.Double(px - rad, py - rad, rad * 2, rad * 2));
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    //  Hiệu ứng toàn màn hình, vũ khí
+    // ---------------------------------------------------------------------
+
+    private void drawScreenEffects(Graphics2D g, int w, int h) {
+        double cxs = w / 2.0;
+        double cys = h / 2.0;
+        float radius = (float) (Math.max(w, h) * 0.78);
+
+        // tối dần ở rìa
+        g.setPaint(new RadialGradientPaint((float) cxs, (float) cys, radius, new float[]{0.45f, 1f},
+                new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, 150)}));
+        g.fillRect(0, 0, w, h);
+
+        if (encounter.isSerumActive()) {
+            double pulse = 0.5 + 0.5 * Math.sin(animMs / 260.0);
+            int a = (int) (50 + 40 * pulse + 80 * serumPulse);
+            g.setPaint(new RadialGradientPaint((float) cxs, (float) cys, radius, new float[]{0.5f, 1f},
+                    new Color[]{new Color(60, 200, 255, 0), new Color(60, 200, 255, Math.min(255, a))}));
+            g.fillRect(0, 0, w, h);
+        }
+        if (hurt > 0) {
+            int a = (int) (Math.min(1, hurt) * 190);
+            g.setPaint(new RadialGradientPaint((float) cxs, (float) cys, radius, new float[]{0.3f, 1f},
+                    new Color[]{new Color(220, 0, 0, 0), new Color(220, 0, 0, a)}));
+            g.fillRect(0, 0, w, h);
+        }
+        if (healFlash > 0) {
+            g.setColor(new Color(60, 230, 120, (int) (70 * healFlash)));
+            g.fillRect(0, 0, w, h);
+        }
+        if (bombFlash > 0) {
+            double k = 1 - bombFlash;
+            g.setColor(new Color(255, 214, 140, (int) (200 * bombFlash * bombFlash)));
+            g.fillRect(0, 0, w, h);
+            double r = (0.1 + k * 0.8) * h;
+            g.setColor(new Color(255, 240, 200, (int) (200 * bombFlash)));
+            g.setStroke(new BasicStroke((float) (6 * bombFlash + 1)));
+            g.draw(new Ellipse2D.Double(cxs - r, horizon - r * 0.45, r * 2, r * 0.9));
+        }
+    }
+
+    private void drawWeapon(Graphics2D g, int w, int h) {
+        double u = h / 600.0;
+        AffineTransform old = g.getTransform();
+
+        // Súng
+        double gx = w * 0.60;
+        double gy = h + 6 * u + recoil * 22 * u;
+        g.translate(gx, gy);
+        g.scale(u, u);
+        // tay áo và bàn tay
+        g.setColor(new Color(36, 40, 48));
+        g.fill(poly(-80, 0, 110, 0, 84, -92, -50, -92));
+        g.setColor(new Color(188, 142, 112));
+        g.fill(new Ellipse2D.Double(-48, -140, 96, 76));
+        // thân súng
+        g.setPaint(new GradientPaint(-40, 0, new Color(70, 74, 84), 44, 0, new Color(24, 26, 32)));
+        g.fill(poly(-34, -104, 40, -104, 24, -270, -4, -270));
+        g.setColor(new Color(130, 136, 150));
+        g.setStroke(new BasicStroke(2f));
+        g.draw(new Line2D.Double(-2, -262, -16, -112));
+        g.setColor(new Color(16, 17, 20));
+        g.fill(poly(2, -270, 18, -270, 15, -290, 5, -290));
+        // ngón tay
+        g.setColor(new Color(172, 128, 100));
+        g.fill(new RoundRectangle2D.Double(-44, -126, 28, 24, 10, 10));
+        g.fill(new RoundRectangle2D.Double(-8, -132, 30, 22, 10, 10));
+
+        if (muzzle > 0) {
+            double r = 70 * muzzle + 20;
+            g.setPaint(new RadialGradientPaint(11, -290, (float) (r * 2.2), new float[]{0f, 1f},
+                    new Color[]{new Color(255, 220, 140, (int) (170 * muzzle)), new Color(255, 160, 60, 0)}));
+            g.fill(new Ellipse2D.Double(11 - r * 2.2, -290 - r * 2.2, r * 4.4, r * 4.4));
+            Path2D.Double star = new Path2D.Double();
+            for (int i = 0; i < 16; i++) {
+                double ang = i * Math.PI / 8 - Math.PI / 2;
+                double rr = (i % 2 == 0) ? r : r * 0.38;
+                double px = 11 + Math.cos(ang) * rr;
+                double py = -290 + Math.sin(ang) * rr;
+                if (i == 0) {
+                    star.moveTo(px, py);
+                } else {
+                    star.lineTo(px, py);
+                }
+            }
+            star.closePath();
+            g.setColor(new Color(255, 246, 200, (int) (255 * muzzle)));
+            g.fill(star);
+        }
+        g.setTransform(old);
+
+        // Dao: vung chém từ phải sang trái
+        if (slash > 0) {
+            double k = 1 - slash;
+            double px = w * 0.84;
+            double py = h * 1.02;
+            g.translate(px, py);
+            g.scale(u, u);
+            double ang = 0.9 - k * 2.0;
+            g.rotate(ang);
+            g.setColor(new Color(40, 34, 30));
+            g.fill(new RoundRectangle2D.Double(-12, -110, 24, 110, 8, 8));
+            g.setPaint(new GradientPaint(-14, 0, new Color(230, 234, 240), 14, 0, new Color(130, 136, 150)));
+            g.fill(poly(-14, -110, 14, -110, 4, -330, -10, -300));
+            g.setTransform(old);
+
+            g.setColor(new Color(255, 255, 255, (int) (200 * slash)));
+            g.setStroke(new BasicStroke((float) (10 * u * slash + 2), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            double rad = h * 0.62;
+            g.draw(new Arc2D.Double(px - rad, py - rad, rad * 2, rad * 2, 90 - Math.toDegrees(ang) - 70,
+                    70, Arc2D.OPEN));
+        }
+    }
+
+    private static Path2D.Double poly(double... c) {
+        Path2D.Double p = new Path2D.Double();
+        p.moveTo(c[0], c[1]);
+        for (int i = 2; i + 1 < c.length; i += 2) {
+            p.lineTo(c[i], c[i + 1]);
+        }
+        p.closePath();
+        return p;
+    }
+
+    // ---------------------------------------------------------------------
+    //  HUD
+    // ---------------------------------------------------------------------
+
+    private void drawHud(Graphics2D g, int w, int h) {
+        double u = h / 600.0;
+        double pad = 18 * u;
+
+        // --- Máu người chơi ---
+        int maxHp = Math.max(1, encounter.getMaxPlayerHp());
+        double hpRatio = Math.max(0, Math.min(1, snapshot.getPlayerHp() / (double) maxHp));
+        double bw = 270 * u;
+        double bh = 24 * u;
+        Color hc = hpColor(hpRatio);
+        drawBar(g, pad, pad, bw, bh, hpRatio,
+                new LinearGradientPaint(0, (float) pad, 0, (float) (pad + bh), new float[]{0f, 1f},
+                        new Color[]{mix(hc, Color.WHITE, 0.25), mix(hc, Color.BLACK, 0.25)}),
+                "HP", snapshot.getPlayerHp() + " / " + maxHp, u);
+        if (hpRatio <= 0.25 && !snapshot.isFinished()) {
+            double pulse = 0.5 + 0.5 * Math.sin(System.nanoTime() / 1.2e8);
+            g.setColor(new Color(255, 40, 40, (int) (60 + 150 * pulse)));
+            g.setStroke(new BasicStroke((float) (2.5 * u)));
+            g.draw(new RoundRectangle2D.Double(pad - 3, pad - 3, bw + 6, bh + 6, bh, bh));
+        }
+
+        // --- Tiếng ồn (0..100) ---
+        int noise = Math.max(0, Math.min(100, snapshot.getNoiseLevel()));
+        double ny = pad + bh + 10 * u;
+        drawBar(g, pad, ny, bw, bh * 0.8, noise / 100.0,
+                new LinearGradientPaint((float) pad, 0, (float) (pad + bw), 0, new float[]{0f, 0.5f, 1f},
+                        new Color[]{new Color(70, 190, 90), new Color(235, 200, 60), new Color(230, 56, 50)}),
+                "NOISE", String.valueOf(noise), u);
+        g.setColor(new Color(255, 255, 255, 70));
+        g.setStroke(new BasicStroke(1f));
+        for (int q = 1; q <= 3; q++) {
+            double tx = pad + bw * q / 4.0;
+            g.draw(new Line2D.Double(tx, ny + bh * 0.55, tx, ny + bh * 0.8));
+        }
+
+        // --- Vật phẩm ---
+        double cy = ny + bh * 0.8 + 12 * u;
+        drawChip(g, pad, cy, "B", "BOMB", encounter.getBombCount(), u);
+        drawChip(g, pad + 92 * u, cy, "H", "MEDKIT", encounter.getMedkitCount(), u);
+        drawChip(g, pad + 184 * u, cy, "E", "SERUM", encounter.getSerumCount(), u);
+        if (encounter.isSerumActive()) {
+            double sy = cy + 40 * u;
+            double ratio = Math.min(1, encounter.getSerumRemainingMs() / 10000.0);
+            drawBar(g, pad, sy, 160 * u, 14 * u, ratio, new Color(70, 200, 255), "SERUM",
+                    String.format("%.1fs", encounter.getSerumRemainingMs() / 1000.0), u);
+        }
+
+        // --- Zombie còn lại ---
+        double bxw = 188 * u;
+        double bxh = 74 * u;
+        double bx = w - pad - bxw;
+        g.setColor(new Color(0, 0, 0, 140));
+        g.fill(new RoundRectangle2D.Double(bx, pad, bxw, bxh, 14 * u, 14 * u));
+        g.setColor(new Color(255, 255, 255, 70));
+        g.setStroke(new BasicStroke((float) Math.max(1, u)));
+        g.draw(new RoundRectangle2D.Double(bx, pad, bxw, bxh, 14 * u, 14 * u));
+        text(g, "ZOMBIES LEFT", (float) (bx + 14 * u), (float) (pad + 22 * u), font(13 * u), new Color(200, 205, 215));
+        String left = String.valueOf(snapshot.getRemainingTotalZombies());
+        text(g, left, (float) (bx + 14 * u), (float) (pad + 62 * u), font(40 * u), new Color(255, 120, 100));
+        String field = snapshot.getActiveZombies().size() + " on field";
+        g.setFont(font(13 * u));
+        text(g, field, (float) (bx + bxw - 14 * u - g.getFontMetrics().stringWidth(field)),
+                (float) (pad + 62 * u), font(13 * u), new Color(200, 205, 215));
+
+        // --- Đạn ---
+        double hintY2 = h - pad * 0.7;
+        double hintY1 = hintY2 - 17 * u;
+        double abh = 66 * u;
+        double aby = hintY1 - 18 * u - abh;
+        g.setColor(new Color(0, 0, 0, 140));
+        g.fill(new RoundRectangle2D.Double(pad, aby, 250 * u, abh, 14 * u, 14 * u));
+        g.setColor(new Color(255, 255, 255, 70));
+        g.draw(new RoundRectangle2D.Double(pad, aby, 250 * u, abh, 14 * u, 14 * u));
+        int ammo = snapshot.getAmmoCount();
+        boolean blink = ammo == 0 && (System.nanoTime() / 300_000_000L) % 2 == 0;
+        text(g, "AMMO", (float) (pad + 14 * u), (float) (aby + 22 * u), font(13 * u), new Color(200, 205, 215));
+        text(g, String.valueOf(ammo), (float) (pad + 14 * u), (float) (aby + 58 * u), font(38 * u),
+                ammo == 0 ? (blink ? new Color(255, 60, 50) : new Color(150, 60, 56)) : new Color(255, 214, 110));
+        int icons = Math.min(ammo, 30);
+        for (int i = 0; i < icons; i++) {
+            int col = i % 15;
+            int row = i / 15;
+            double ix = pad + 92 * u + col * 10 * u;
+            double iy = aby + 14 * u + row * 24 * u;
+            g.setColor(new Color(214, 170, 70));
+            g.fill(new RoundRectangle2D.Double(ix, iy + 6 * u, 6.5 * u, 14 * u, 3 * u, 3 * u));
+            g.setColor(new Color(240, 220, 160));
+            g.fill(new RoundRectangle2D.Double(ix, iy, 6.5 * u, 8 * u, 3 * u, 3 * u));
+        }
+
+        // --- Gợi ý phím ---
+        Color hint = new Color(220, 224, 232, 150);
+        text(g, "A / D  look     SPACE  shoot     F  knife", (float) pad, (float) hintY1, font(12 * u), hint);
+        text(g, "B  bomb     H  heal     E  serum     P  pause", (float) pad, (float) hintY2, font(12 * u), hint);
+    }
+
+    private void drawBar(Graphics2D g, double x, double y, double bw, double bh, double ratio, Paint fill,
+                         String label, String value, double u) {
+        RoundRectangle2D bg = new RoundRectangle2D.Double(x, y, bw, bh, bh, bh);
+        g.setColor(new Color(0, 0, 0, 150));
+        g.fill(bg);
+        if (ratio > 0) {
+            Shape oldClip = g.getClip();
+            g.clip(bg);
+            g.setPaint(fill);
+            g.fill(new Rectangle2D.Double(x, y, bw * ratio, bh));
+            g.setClip(oldClip);
+        }
+        g.setColor(new Color(255, 255, 255, 100));
+        g.setStroke(new BasicStroke((float) Math.max(1, u)));
+        g.draw(bg);
+        Font f = font(bh * 0.62);
+        g.setFont(f);
+        FontMetrics fm = g.getFontMetrics();
+        float base = (float) (y + (bh + fm.getAscent() - fm.getDescent()) / 2.0);
+        text(g, label, (float) (x + bh * 0.6), base, f, new Color(255, 255, 255, 235));
+        text(g, value, (float) (x + bw - bh * 0.6 - fm.stringWidth(value)), base, f, new Color(255, 255, 255, 235));
+    }
+
+    private void drawChip(Graphics2D g, double x, double y, String key, String name, int count, double u) {
+        boolean has = count > 0;
+        double cw = 84 * u;
+        double ch = 34 * u;
+        g.setColor(new Color(0, 0, 0, has ? 150 : 100));
+        g.fill(new RoundRectangle2D.Double(x, y, cw, ch, 10 * u, 10 * u));
+        g.setColor(has ? new Color(255, 214, 110) : new Color(110, 112, 120));
+        g.fill(new RoundRectangle2D.Double(x + 5 * u, y + 5 * u, 24 * u, 24 * u, 6 * u, 6 * u));
+        Font kf = font(15 * u);
+        g.setFont(kf);
+        FontMetrics fm = g.getFontMetrics();
+        g.setColor(new Color(24, 24, 28));
+        g.drawString(key, (float) (x + 5 * u + (24 * u - fm.stringWidth(key)) / 2.0),
+                (float) (y + 5 * u + (24 * u + fm.getAscent() - fm.getDescent()) / 2.0));
+        text(g, name, (float) (x + 34 * u), (float) (y + 14 * u), font(9.5 * u), new Color(200, 205, 215, has ? 230 : 130));
+        text(g, "x" + count, (float) (x + 34 * u), (float) (y + 29 * u), font(15 * u),
+                has ? Color.WHITE : new Color(150, 152, 160));
+    }
+
+    private static Font font(double size) {
+        return new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.max(8, Math.round(size)));
+    }
+
+    private void text(Graphics2D g, String s, float x, float y, Font f, Color c) {
+        g.setFont(f);
+        g.setColor(new Color(0, 0, 0, Math.min(190, c.getAlpha())));
+        g.drawString(s, x + 1.5f, y + 1.5f);
+        g.setColor(c);
+        g.drawString(s, x, y);
+    }
+
+    // ---------------------------------------------------------------------
+    //  Lớp phủ PAUSED / VICTORY / DEFEAT
+    // ---------------------------------------------------------------------
+
+    private void drawOverlay(Graphics2D g, int w, int h) {
+        String title;
+        String sub;
+        Color color;
+        if (snapshot.isFinished()) {
+            if (snapshot.isVictory()) {
+                title = "VICTORY";
+                sub = "All zombies eliminated";
+                color = new Color(120, 235, 140);
+            } else {
+                title = "DEFEAT";
+                sub = "You were overwhelmed";
+                color = new Color(240, 70, 60);
+            }
+        } else if (snapshot.isPaused()) {
+            title = "PAUSED";
+            sub = "Press P to resume";
+            color = new Color(240, 240, 250);
+        } else {
+            return;
+        }
+        double u = h / 600.0;
+        g.setColor(new Color(0, 0, 0, 150));
+        g.fillRect(0, 0, w, h);
+
+        double bandH = 150 * u;
+        double by = h / 2.0 - bandH / 2;
+        g.setPaint(new LinearGradientPaint(0, (float) by, 0, (float) (by + bandH), new float[]{0f, 0.5f, 1f},
+                new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, 170), new Color(0, 0, 0, 0)}));
+        g.fill(new Rectangle2D.Double(0, by, w, bandH));
+
+        Font tf = new Font(Font.SANS_SERIF, Font.BOLD, (int) (82 * u));
+        g.setFont(tf);
+        FontMetrics fm = g.getFontMetrics();
+        float tx = (float) ((w - fm.stringWidth(title)) / 2.0);
+        float ty = (float) (h / 2.0 + 14 * u);
+        text(g, title, tx, ty, tf, color);
+
+        Font sf = new Font(Font.SANS_SERIF, Font.PLAIN, (int) (22 * u));
+        g.setFont(sf);
+        fm = g.getFontMetrics();
+        text(g, sub, (float) ((w - fm.stringWidth(sub)) / 2.0), (float) (h / 2.0 + 52 * u), sf,
+                new Color(230, 232, 240, 220));
+    }
+
+    // =====================================================================
+    //  Dựng cảnh (chạy một lần)
+    // =====================================================================
+
+    private void buildScenery() {
+        Random r = new Random(7);
+        double phi = -1.35;
+        while (phi < 1.35) {
+            Tower t = new Tower();
+            t.phi = phi;
+            t.width = 0.035 + r.nextDouble() * 0.07;
+            t.dist = 90 + r.nextDouble() * 80;
+            t.height = 10 + r.nextDouble() * 34;
+            t.tone = r.nextDouble();
+            t.seed = r.nextLong();
+            skyline.add(t);
+            phi += t.width + r.nextDouble() * 0.01;
+        }
+
+        for (int side = -1; side <= 1; side += 2) {
+            double z = 3 + (side > 0 ? 3 : 0);
+            while (z < 120) {
+                Building b = new Building();
+                b.side = side;
+                b.z0 = z;
+                b.z1 = z + 6.0 + r.nextDouble() * 1.5;
+                b.height = 8 + r.nextDouble() * 15;
+                b.tone = r.nextDouble();
+                b.rows = Math.max(1, (int) ((b.height - 3.2) / 3.0));
+                b.litMask = r.nextLong() & r.nextLong() | r.nextLong() & r.nextLong();
+                buildings.add(b);
+                z = b.z1 + 0.8 + r.nextDouble() * 0.6;
+            }
+        }
+        buildings.sort(Comparator.comparingDouble(b -> b.z0));
+
+        for (double[] s : stars) {
+            s[0] = (r.nextDouble() - 0.5) * 3.0;
+            s[1] = r.nextDouble();
+            s[2] = r.nextDouble();
+        }
+    }
+
+    // =====================================================================
+    //  Cấu trúc dữ liệu nhỏ phục vụ vẽ
+    // =====================================================================
+
+    private static final class Tower {
+        double phi;
+        double width;
+        double dist;
+        double height;
+        double tone;
+        long seed;
+    }
+
+    private static final class Building {
+        int side;
+        double z0;
+        double z1;
+        double height;
+        double tone;
+        int rows;
+        long litMask;
+    }
+
+    private static final class Draw {
+        final Zombie zombie;
+        final double sx;
+        final double fy;
+        final double hpx;
+        final double zp;
+        final double distance;
+
+        Draw(Zombie zombie, double sx, double fy, double hpx, double zp, double distance) {
+            this.zombie = zombie;
+            this.sx = sx;
+            this.fy = fy;
+            this.hpx = hpx;
+            this.zp = zp;
+            this.distance = distance;
+        }
+    }
+
+    /** Vị trí zombie trên màn hình ở khung vẽ gần nhất (dùng để dựng hiệu ứng ngã khi zombie chết). */
+    private static final class Placement {
+        final int id;
+        final ZombieType type;
+        final double sx;
+        final double fy;
+        final double hpx;
+        final double phase;
+
+        Placement(int id, ZombieType type, double sx, double fy, double hpx, double phase) {
+            this.id = id;
+            this.type = type;
+            this.sx = sx;
+            this.fy = fy;
+            this.hpx = hpx;
+            this.phase = phase;
+        }
+    }
+
+    private static final class DeathFx {
+        static final double LIFE_MS = 650;
+        final Placement placement;
+        double age;
+
+        DeathFx(Placement placement) {
+            this.placement = placement;
+        }
+    }
+
+    // =====================================================================
+    //  Chạy thử độc lập
+    // =====================================================================
+
+    /** Mở cửa sổ mẫu để chạy thử giao diện mà chưa cần GameEngine: 8 zombie, stage 2, 20 đạn... */
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            EncounterRequest request = new EncounterRequest(8, 2, 42L, 100, 20, 2, 2, 1);
+            CombatPanel panel = new CombatPanel(new CombatEngine(), request);
+
+            JFrame frame = new JFrame("Combat Demo - 2.5D");
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            frame.setContentPane(panel);
+            frame.pack();
+            frame.setLocationRelativeTo(null);
+            frame.setVisible(true);
+            panel.requestFocusInWindow();
+        });
+    }
+}
