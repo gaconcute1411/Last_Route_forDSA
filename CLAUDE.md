@@ -86,6 +86,6 @@ Long phải **đọc hiểu và thuyết trình lại** mọi dòng code. Thứ 
 - Audit backend: `docs/AUDIT_REPORT.md` — lỗi của Đức/Phú chỉ báo cáo, chưa sửa.
 - [x] L-02: `RoutePlanner` (FEWEST_EDGES = BFS EMERGENCY, LOWEST_ZOMBIES = DFS quay lui), `RouteEvaluator`, `RouteResult` (+`searchComplete`), `RouteObjective` — 88/88 pass
   - Zombie đang ước lượng SAFE=0/DANGEROUS=2/INFESTED=5 và `graphVersion = 0`. Khi D-02 xong: sửa `RouteEvaluator.zombiesOn()` + `currentGraphVersion()`, rồi cập nhật golden test.
-- [ ] L-03: `Item`, `Inventory`, `ItemSpawner` (seeded, nhặt 1 lần)
+- [x] L-03: `Item`, `Inventory`, `ItemSpawner`, `LootMap` (seeded, nhặt 1 lần) — 138/138 pass
 - [ ] L-04: Supply route, Insertion Sort, `InventoryPanel`
 - [ ] L-05: test Route/Item, tài liệu DSA + Big-O
