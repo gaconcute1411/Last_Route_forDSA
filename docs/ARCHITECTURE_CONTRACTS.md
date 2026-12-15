@@ -89,6 +89,7 @@ Set<String> DFS.reachableNodes(Graph graph, String from);
 | `int estimatedZombies` | Tổng zombie dự kiến trên route |
 | `int totalDistance` | Tổng distance từ Edge/Road |
 | `boolean reachable` | Có tồn tại route hợp lệ hay không |
+| `boolean searchComplete` | *(bổ sung ở L-02)* `false` nếu DFS dừng sớm vì chạm `MAX_EXPLORED`: route là tốt nhất đã thấy, chưa chắc tối ưu |
 
 - `FEWEST_EDGES` sử dụng **BFS**: tìm ít road nhất trong các road có thể đi (`status != BLOCKED`); không có nghĩa là ít zombie nhất. Giữ nguyên `RouteStrategy.DIRECT` của BFS cũ (không cho INFESTED) để không gây regression.
 - `LOWEST_ZOMBIES` dùng **DFS + recursion** liệt kê các *simple paths* trên map nhỏ, so sánh `estimatedZombies`, sau đó `hops`, rồi thứ tự location ID để kết quả ổn định. DFS exhaustive có thể tăng theo cấp số mũ; giới hạn quy mô và công khai giới hạn search nếu có.
