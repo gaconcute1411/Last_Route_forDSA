@@ -24,6 +24,8 @@ public final class AllTests {
         InventoryPanelTest.run();
         System.out.println();
         SpriteTest.run();
+        System.out.println();
+        GraphTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);
