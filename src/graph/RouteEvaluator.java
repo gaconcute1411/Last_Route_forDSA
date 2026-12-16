@@ -8,15 +8,15 @@ import java.util.List;
 /**
  * Chấm điểm một route: bao nhiêu zombie, bao xa, bao nhiêu road.
  *
- * <p>Đây là NƠI DUY NHẤT biết số zombie trên một road. Hiện Graph chưa lưu zombie count
- * (task D-02), nên tạm ước lượng theo {@link RoadStatus}. Khi D-02 xong, chỉ cần sửa
- * {@link #zombiesOn} và {@link #currentGraphVersion}.
+ * <p>Đây là NƠI DUY NHẤT RoutePlanner hỏi số zombie trên một road. Số zombie lấy từ
+ * {@code Road} dùng chung (D-02); road tạo không ghi số zombie thì mặc định theo
+ * {@link RoadStatus} (SAFE=0, DANGEROUS=2, INFESTED=5), trùng với các hằng số bên dưới.
  *
  * <p>Class chỉ ĐỌC Graph, không sửa gì.
  */
 public final class RouteEvaluator {
 
-    /** Số zombie ước lượng theo trạng thái road. */
+    /** Số zombie mặc định theo trạng thái road (bằng {@link RoadStatus#defaultZombieCount()}). */
     public static final int SAFE_ZOMBIES = 0;
     public static final int DANGEROUS_ZOMBIES = 2;
     public static final int INFESTED_ZOMBIES = 5;
@@ -31,16 +31,10 @@ public final class RouteEvaluator {
      * @throws IllegalArgumentException nếu road BLOCKED (road không đi được thì không có "chi phí")
      */
     public static int zombiesOn(Edge edge) {
-        switch (edge.getStatus()) {
-            case SAFE:
-                return SAFE_ZOMBIES;
-            case DANGEROUS:
-                return DANGEROUS_ZOMBIES;
-            case INFESTED:
-                return INFESTED_ZOMBIES;
-            default:
-                throw new IllegalArgumentException("Road BLOCKED không đi được: " + edge);
+        if (!edge.getStatus().isPassable()) {
+            throw new IllegalArgumentException("Road BLOCKED không đi được: " + edge);
         }
+        return edge.getZombieCount();
     }
 
     /**
@@ -67,7 +61,7 @@ public final class RouteEvaluator {
             zombies += zombiesOn(edge);
             distance += edge.getDistance();
         }
-        return new RouteResult(nodeIds, currentGraphVersion(graph), zombies, distance, searchComplete);
+        return new RouteResult(nodeIds, graph.getVersion(), zombies, distance, searchComplete);
     }
 
     /** Tìm road đi từ {@code from} tới {@code to}; {@code null} nếu không có. */
@@ -82,10 +76,5 @@ public final class RouteEvaluator {
             }
         }
         return null;
-    }
-
-    // Graph chưa có getVersion() (task D-02). Khi có thì đổi thành: return graph.getVersion();
-    private static long currentGraphVersion(Graph graph) {
-        return 0L;
     }
 }
