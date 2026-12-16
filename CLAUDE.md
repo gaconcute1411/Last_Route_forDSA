@@ -87,5 +87,6 @@ Long phải **đọc hiểu và thuyết trình lại** mọi dòng code. Thứ 
 - [x] L-02: `RoutePlanner` (FEWEST_EDGES = BFS EMERGENCY, LOWEST_ZOMBIES = DFS quay lui), `RouteEvaluator`, `RouteResult` (+`searchComplete`), `RouteObjective` — 88/88 pass
   - Zombie đang ước lượng SAFE=0/DANGEROUS=2/INFESTED=5 và `graphVersion = 0`. Khi D-02 xong: sửa `RouteEvaluator.zombiesOn()` + `currentGraphVersion()`, rồi cập nhật golden test.
 - [x] L-03: `Item`, `Inventory`, `ItemSpawner`, `LootMap` (seeded, nhặt 1 lần) — 138/138 pass
-- [ ] L-04: Supply route, Insertion Sort, `InventoryPanel`
-- [ ] L-05: test Route/Item, tài liệu DSA + Big-O
+- [x] L-04: `RoutePlanner.planViaSupply`, `InventorySorter` + `SortOrder` (Insertion Sort), `InventoryPanel` — 174/174 pass
+  - [ ] Còn lại: vẽ route lên bản đồ, chờ `CityMapPanel` (D-04, Đức).
+- [x] L-05: `SupplyRouteTest`, `InventorySorterTest`, `InventoryPanelTest`, `docs/DSA_BIGO.md`

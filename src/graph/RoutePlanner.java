@@ -54,6 +54,38 @@ public final class RoutePlanner {
         return planLowestZombies(graph, from, to);
     }
 
+    /**
+     * Tìm route ít zombie nhất từ {@code from} tới {@code to}, BẮT BUỘC ghé {@code supply} để lấy đồ.
+     *
+     * <p>Ý tưởng: chia thành hai chặng độc lập (from → supply và supply → to), tìm route tốt nhất
+     * cho từng chặng rồi ghép lại. Tổng zombie = zombie chặng 1 + zombie chặng 2, nên mỗi chặng
+     * nhỏ nhất thì tổng cũng nhỏ nhất.
+     *
+     * <p>Hai chặng được phép đi lại cùng một nơi. Road đi hai lần thì zombie và distance tính hai lần.
+     * Hàm chỉ tính đường: không nhặt đồ, không di chuyển player. Không muốn ghé đâu thì dùng {@link #plan}.
+     *
+     * <p>Độ phức tạp: hai lần DFS quay lui, xấu nhất vẫn là hàm mũ như LOWEST_ZOMBIES.
+     *
+     * @return route đã ghép, hoặc kết quả {@code reachable = false} nếu một trong hai chặng không có đường
+     *         (hoặc graph/tên địa điểm không hợp lệ)
+     */
+    public static RouteResult planViaSupply(Graph graph, String from, String supply, String to) {
+        RouteResult toSupply = plan(graph, from, supply, RouteObjective.LOWEST_ZOMBIES);
+        RouteResult toTarget = plan(graph, supply, to, RouteObjective.LOWEST_ZOMBIES);
+        boolean complete = toSupply.isSearchComplete() && toTarget.isSearchComplete();
+        if (!toSupply.isReachable() || !toTarget.isReachable()) {
+            return RouteResult.notFound(complete);
+        }
+
+        List<String> joined = new ArrayList<>(toSupply.getNodeIds());
+        List<String> secondLeg = toTarget.getNodeIds();
+        // Bắt đầu từ 1: supply đã là node cuối của chặng 1, không thêm lần nữa
+        for (int i = 1; i < secondLeg.size(); i++) {
+            joined.add(secondLeg.get(i));
+        }
+        return RouteEvaluator.evaluate(graph, joined, complete);
+    }
+
     // ===================== FEWEST_EDGES: BFS =====================
 
     private static RouteResult planFewestEdges(Graph graph, String from, String to) {
