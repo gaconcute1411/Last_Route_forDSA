@@ -26,6 +26,8 @@ public final class AllTests {
         SpriteTest.run();
         System.out.println();
         GraphTest.run();
+        System.out.println();
+        GameStateTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);
