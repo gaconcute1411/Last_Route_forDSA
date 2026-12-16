@@ -1,5 +1,7 @@
 package model;
 
+import java.util.Objects;
+
 /**
  * Một zombie cụ thể trong trận chiến.
  */
@@ -32,11 +34,24 @@ public class Zombie {
     public Zombie(int id, ZombieType type, int currentHp, State state,
                   double distanceToPlayer, double attackCooldown) {
         this.id = id;
-        this.type = type;
-        this.currentHp = currentHp;
-        this.state = state;
-        this.distanceToPlayer = distanceToPlayer;
-        this.attackCooldown = attackCooldown;
+        this.type = Objects.requireNonNull(type, "type");
+        setCurrentHp(currentHp);
+        this.state = Objects.requireNonNull(state, "state");
+        setDistanceToPlayer(distanceToPlayer);
+        setAttackCooldown(attackCooldown);
+        this.detectTimer = 0.0;
+    }
+
+    public Zombie copy() {
+        Zombie copied = new Zombie(
+                this.id,
+                this.type,
+                this.currentHp,
+                this.state,
+                this.distanceToPlayer,
+                this.attackCooldown);
+        copied.setDetectTimer(this.detectTimer);
+        return copied;
     }
 
     public int getId() {
