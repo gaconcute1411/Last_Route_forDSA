@@ -59,7 +59,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 |---|---|---|---|---|
 | D-04 | Đức | Java Swing/Java2D City Map + ambush warning | D-03, L-02 | IN REVIEW |
 | D-05 | Đức | `GameEngine`: move, rescue, encounter, win/lose | D-03, L-02, L-03, P-02 | IN REVIEW |
-| L-04 | Long | Supply Route, Insertion Sort, Inventory UI, route overlay | L-02, L-03, Map UI API | IN REVIEW |
+| L-04 | Long | Supply Route, Insertion Sort, Inventory UI, route overlay | L-02, L-03, Map UI API | DONE |
 | P-03 | Phú | Zombie chase/attack, Noise, finite waves, NORMAL difficulty | P-02 | TODO |
 | P-04 | Phú | Combat View 2.5D, controls, HUD/zombie counter | P-02, P-03 | TODO |
 
