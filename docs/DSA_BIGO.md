@@ -102,3 +102,38 @@ Ví dụ xếp theo số lượng giảm dần:
 **Bản đồ lớn thì sao?** Quay lui có thể rất chậm, nên có giới hạn `MAX_EXPLORED` = 100.000 bước cho mỗi lần tìm. Chạm giới hạn thì kết quả ghi `searchComplete = false`. Lúc đó nên đổi sang Dijkstra.
 
 **Vì sao balo dùng `EnumMap`?** Loại đồ là enum cố định nên dùng được làm chỉ số mảng: đếm, thêm, bớt đều O(1).
+
+## 8. Số zombie thật trên road
+
+Trước D-02, `RouteEvaluator` chỉ **ước lượng** zombie theo trạng thái road. Bây giờ nó đọc số thật từ `Road`.
+
+| | Trước D-02 | Hiện tại |
+|---|---|---|
+| `RouteEvaluator.zombiesOn(edge)` | Suy từ status: SAFE 0, DANGEROUS 2, INFESTED 5 | `edge.getZombieCount()`, đọc từ `Road` |
+| Version ghi vào `RouteResult` | Luôn là 0 | `graph.getVersion()` lúc tính route |
+| Road BLOCKED | Ném lỗi | Vẫn ném lỗi: road không đi được thì không có chi phí |
+
+Các số 0 / 2 / 5 vẫn là giá trị **mặc định** khi tạo road mà không ghi số zombie. Vì vậy các route mẫu trong test cũ không đổi.
+
+**Thuật toán không đổi.** `RoutePlanner` chỉ hỏi số zombie qua một hàm `zombiesOn`, nên đổi nguồn dữ liệu chỉ phải sửa một chỗ. Cắt nhánh vẫn đúng vì `Road` không cho số zombie âm.
+
+### Ví dụ trên bản đồ mission (`createRescueDemo`)
+
+| Highway – School | Route Hospital → School ít zombie nhất | Số road | Zombie |
+|---|---|---|---|
+| DANGEROUS, 2 zombie (ban đầu) | Hospital → Factory → Highway → School | 3 | 2 |
+| DANGEROUS, 4 zombie | Hospital → Factory → Highway → Stadium → School | 4 | 2 |
+
+Trạng thái vẫn là DANGEROUS, chỉ số zombie tăng từ 2 lên 4 là route tốt nhất đổi theo. Cách ước lượng cũ không thấy được khác biệt này.
+
+### Version dùng để làm gì?
+
+1. `Graph.updateRoad` đổi được dữ liệu thì `version` tăng 1. Gọi lại với dữ liệu y hệt thì không tăng.
+2. `RouteResult` nhớ version lúc nó được tính.
+3. `GameEngine.isRouteStillValid` so hai số. Bằng nhau thì route chắc chắn còn đi được, chỉ tốn O(1). Khác nhau thì kiểm tra lại từng road, tốn O(L × d), với L = số địa điểm trên route và d = số road tối đa của một địa điểm.
+
+Khác version không có nghĩa là route hỏng: road bị đổi có thể không nằm trên route đó.
+
+### Một `Road` cho cả hai chiều
+
+Mỗi road hai chiều có hai `Edge` cùng trỏ vào **một** `Road`. Sửa `Road` một lần thì cả hai chiều thấy ngay, không thể xảy ra chuyện A → B bị chặn mà B → A vẫn mở.

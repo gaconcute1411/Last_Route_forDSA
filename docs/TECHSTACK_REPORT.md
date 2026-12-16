@@ -251,7 +251,7 @@ Nhóm dùng **bộ test tự viết** (`test/TestUtils.java`) với các hàm `c
 
 | File | Nội dung | Số test |
 |---|---|---|
-| `BFSTest` | Kích thước bản đồ; 12 route mẫu (4 tuyến × 3 strategy); mọi cặp điểm không đi qua BLOCKED; route hợp lệ; oracle "BFS ngắn nhất" so với liệt kê toàn bộ; trường hợp biên | 21 |
+| `BFSTest` | Kích thước bản đồ; 12 route mẫu (4 tuyến × 3 strategy); mọi cặp điểm không đi qua BLOCKED; route hợp lệ; oracle "BFS ngắn nhất" so với liệt kê toàn bộ; trường hợp biên, tham số null | 24 |
 | `DFSTest` | Đồ thị liên thông; node bị cô lập bởi BLOCKED; chu trình; tên không tồn tại; so khớp với BFS trên 169 cặp; kết quả ổn định và chỉ đọc | 13 |
 | `UseCaseL01Test` | Kịch bản mission: safe zone, survivor, ambush, bị nhốt, bản đồ 900 node | 19 |
 | `RoutePlannerTest` | Evaluator; route mẫu; luật hòa; oracle Dijkstra và liệt kê toàn bộ trên mọi cặp; cắt nhánh; giới hạn tìm kiếm; ambush; trường hợp biên | 35 |
@@ -261,7 +261,13 @@ Nhóm dùng **bộ test tự viết** (`test/TestUtils.java`) với các hàm `c
 | `InventorySorterTest` | Hai cách sắp xếp, tính ổn định, so với `List.sort` | 10 |
 | `InventoryPanelTest` | Hiển thị, nút sắp xếp, nút "Dùng" không tự trừ đồ, icon 24 px | 16 |
 | `SpriteTest` | Ảnh địa điểm, nhân vật, đường phố: đúng kích thước, không bị cắt viền | 35 |
-| **Tổng** | | **217/217 PASS** |
+| `GraphTest` | Road dùng chung hai chiều, `updateRoad`, version, chặn dữ liệu sai | 47 |
+| `GameStateTest` | Trạng thái ban đầu, rescue, ambush | 25 |
+| `GameEngineTest` | Di chuyển, nhặt đồ, combat, thắng / thua, tính lại route | 64 |
+| `MissionTest` | Chơi trọn mission | 20 |
+| `CityMapPanelTest` | Vẽ bản đồ, chọn địa điểm | 14 |
+| `GameWindowTest` | Chọn route hiện trên bản đồ, có và không ghé tiếp tế | 10 |
+| **Tổng** | | **400/400 PASS** |
 
 **Test hồi quy (regression):** chốt kết quả BFS hiện tại thành "đáp án mẫu". Khi Graph được sửa (task D-02), chỉ cần chạy lại test là biết hành vi cũ có bị phá không.
 
