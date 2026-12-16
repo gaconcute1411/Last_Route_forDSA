@@ -16,6 +16,14 @@ public final class AllTests {
         InventoryTest.run();
         System.out.println();
         ItemSpawnerTest.run();
+        System.out.println();
+        SupplyRouteTest.run();
+        System.out.println();
+        InventorySorterTest.run();
+        System.out.println();
+        InventoryPanelTest.run();
+        System.out.println();
+        SpriteTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);

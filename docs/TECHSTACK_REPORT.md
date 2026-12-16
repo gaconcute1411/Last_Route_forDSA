@@ -2,7 +2,7 @@
 
 **Đồ án môn:** Cấu trúc dữ liệu & Giải thuật (DSA)
 **Nhóm:** Đức (Leader) · Long · Phú
-**Liên quan:** [ARCHITECTURE_CONTRACTS.md](ARCHITECTURE_CONTRACTS.md) · [TASK_BOARD.md](TASK_BOARD.md)
+**Liên quan:** [ARCHITECTURE_CONTRACTS.md](ARCHITECTURE_CONTRACTS.md) · [TASK_BOARD.md](TASK_BOARD.md) · [DSA_BIGO.md](DSA_BIGO.md)
 
 ---
 
@@ -25,7 +25,8 @@ Mục tiêu học thuật: **áp dụng cấu trúc dữ liệu và giải thu�
 | Kiểm tra vùng đi tới được | DFS đệ quy |
 | Tìm đường ít zombie nhất | DFS quay lui (backtracking) + cắt nhánh |
 | Hàng đợi zombie ra trận | Queue (FIFO) |
-| Sắp xếp inventory (kế hoạch) | Insertion Sort |
+| Đường ghé điểm tiếp tế | Chia 2 chặng, mỗi chặng DFS quay lui |
+| Sắp xếp inventory | Insertion Sort |
 | AI zombie | Máy trạng thái hữu hạn (FSM) |
 
 ---
@@ -46,7 +47,7 @@ Mục tiêu học thuật: **áp dụng cấu trúc dữ liệu và giải thu�
 
 | Package | Class chính | Dùng để |
 |---|---|---|
-| `java.util` | `HashMap`, `ArrayList`, `LinkedList`, `ArrayDeque`, `HashSet`, `LinkedHashSet`, `Random`, `Collections` | Cấu trúc dữ liệu cho đồ thị, thuật toán, combat |
+| `java.util` | `HashMap`, `EnumMap`, `ArrayList`, `LinkedList`, `ArrayDeque`, `HashSet`, `LinkedHashSet`, `Random`, `Collections` | Cấu trúc dữ liệu cho đồ thị, balo, thuật toán, combat |
 | `javax.swing` | `JFrame`, `JPanel`, `Timer`, `SwingUtilities` | Cửa sổ, vòng lặp game (timer), luồng UI |
 | `java.awt` / `java.awt.geom` | `Graphics2D`, `AffineTransform`, `GradientPaint`, `Path2D`, `Ellipse2D` | Vẽ 2.5D: phối cảnh, đổ bóng, hiệu ứng |
 | `java.awt.event` | `KeyAdapter`, `MouseAdapter` | Nhận input bàn phím / chuột |
@@ -64,8 +65,10 @@ Last_Route_forDSA/
 │   ├── model/                 # dữ liệu: Node, Edge, RoadStatus, Zombie, ZombieType
 │   ├── graph/                 # Graph, BFS, DFS, RoutePlanner, RouteEvaluator, RouteResult, SampleMaps
 │   ├── combat/                # CombatEngine, ZombieAI, NoiseSystem, WaveManager + DTO
-│   └── ui/                    # CombatPanel (Swing/Java2D)
-├── test/                      # BFSTest, DFSTest, UseCaseL01Test, RoutePlannerTest, TestMaps, TestUtils, AllTests
+│   ├── item/                  # Item, Inventory, ItemSpawner, LootMap, InventorySorter
+│   └── ui/                    # CombatPanel, InventoryPanel (Swing/Java2D)
+├── test/                      # BFSTest, DFSTest, UseCaseL01Test, RoutePlannerTest, SupplyRouteTest,
+│                              # Inventory*Test, ItemSpawnerTest, TestMaps, TestUtils, AllTests
 ├── docs/                      # tài liệu kiến trúc, task board, báo cáo này
 └── run-tests.bat              # build + chạy test
 ```
@@ -249,7 +252,13 @@ Nhóm dùng **bộ test tự viết** (`test/TestUtils.java`) với các hàm `c
 | `DFSTest` | Đồ thị liên thông; node bị cô lập bởi BLOCKED; chu trình; tên không tồn tại; so khớp với BFS trên 169 cặp; kết quả ổn định và chỉ đọc | 13 |
 | `UseCaseL01Test` | Kịch bản mission: safe zone, survivor, ambush, bị nhốt, bản đồ 900 node | 19 |
 | `RoutePlannerTest` | Evaluator; route mẫu; luật hòa; oracle Dijkstra và liệt kê toàn bộ trên mọi cặp; cắt nhánh; giới hạn tìm kiếm; ambush; trường hợp biên | 35 |
-| **Tổng** | | **88/88 PASS** |
+| `InventoryTest` | Item, gộp cùng loại, giới hạn số lượng, dùng/bỏ đồ, chỉ đọc | 29 |
+| `ItemSpawnerTest` | Cùng seed cùng kết quả; tỉ lệ rơi đồ; mỗi nơi nhặt một lần | 21 |
+| `SupplyRouteTest` | Route ghé tiếp tế; oracle Floyd–Warshall trên 2197 bộ điểm; ambush; nhặt đồ theo route | 18 |
+| `InventorySorterTest` | Hai cách sắp xếp, tính ổn định, so với `List.sort` | 10 |
+| `InventoryPanelTest` | Hiển thị, nút sắp xếp, nút "Dùng" không tự trừ đồ, icon 24 px | 16 |
+| `SpriteTest` | Ảnh địa điểm, nhân vật, đường phố: đúng kích thước, không bị cắt viền | 35 |
+| **Tổng** | | **217/217 PASS** |
 
 **Test hồi quy (regression):** chốt kết quả BFS hiện tại thành "đáp án mẫu". Khi Graph được sửa (task D-02), chỉ cần chạy lại test là biết hành vi cũ có bị phá không.
 
@@ -266,6 +275,7 @@ javac -encoding UTF-8 -d out $(find src test -name "*.java")
 java -cp out AllTests        # chạy test
 java -cp out Main            # demo console BFS
 java -cp out ui.CombatPanel  # demo màn chiến đấu
+java -cp out ui.InventoryPanel  # demo balo
 ```
 
 ---
@@ -290,7 +300,9 @@ java -cp out ui.CombatPanel  # demo màn chiến đấu
 | Combat: Engine, ZombieAI, Noise, Wave, CombatPanel | Phú | ✅ Chạy độc lập được |
 | Shared Road, `updateRoad`, `graphVersion` (D-02) | Đức | ⏳ Chưa làm |
 | GameState, GameEngine, CityMapPanel | Đức | ⏳ Chưa làm |
-| Inventory, Item, Supply route | Long | ⏳ Chưa làm |
+| Item, Inventory, ItemSpawner (L-03) | Long | ✅ Hoàn thành |
+| Supply route, Insertion Sort, InventoryPanel (L-04) | Long | ✅ Hoàn thành, trừ vẽ route lên bản đồ (chờ `CityMapPanel` ở D-04) |
+| Test Route/Item, tài liệu DSA + Big-O (L-05) | Long | ✅ Hoàn thành |
 | Tích hợp end-to-end | Cả nhóm | ⏳ Chưa làm |
 
 ---
