@@ -28,6 +28,8 @@ public final class AllTests {
         GraphTest.run();
         System.out.println();
         GameStateTest.run();
+        System.out.println();
+        CityMapPanelTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);
