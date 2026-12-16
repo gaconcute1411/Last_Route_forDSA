@@ -45,9 +45,4 @@ public class LootMap {
     public boolean isCollected(String location) {
         return collected.contains(location);
     }
-
-    /** Các địa điểm có đồ lúc bắt đầu lượt chơi. */
-    public Set<String> getLocations() {
-        return Set.copyOf(lootByLocation.keySet());
-    }
 }

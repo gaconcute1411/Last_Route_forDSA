@@ -4,7 +4,6 @@ import model.Edge;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -54,11 +53,7 @@ public class DFS {
     // Bước đệ quy: đánh dấu node hiện tại rồi đi sâu vào từng hàng xóm chưa thăm.
     private static void visit(Graph graph, String current, Set<String> visited) {
         visited.add(current);
-        List<Edge> neighbors = graph.getNeighbors(current);
-        if (neighbors == null) {
-            return;
-        }
-        for (Edge edge : neighbors) {
+        for (Edge edge : graph.getNeighbors(current)) {
             if (!edge.getStatus().isPassable()) {
                 continue; // road BLOCKED: không đi được
             }
