@@ -1,0 +1,407 @@
+package game;
+
+import combat.CombatAction;
+import combat.CombatEncounter;
+import combat.CombatEngine;
+import combat.CombatResult;
+import combat.CombatSnapshot;
+import combat.EncounterRequest;
+import graph.DFS;
+import graph.Graph;
+import graph.RouteObjective;
+import graph.RoutePlanner;
+import graph.RouteResult;
+import item.Inventory;
+import item.Item;
+import item.ItemType;
+import model.GamePhase;
+import model.Player;
+import model.Road;
+import model.RoadStatus;
+import model.Survivor;
+
+import java.util.List;
+
+/**
+ * Bộ điều phối game: NƠI DUY NHẤT thay đổi {@link GameState}.
+ *
+ * <p>UI gọi các action ({@link #move}, {@link #pickup}, {@link #rescue}, {@link #useItem},
+ * {@link #combatAction}, {@link #finishEncounter}); engine kiểm tra luật rồi mới đổi state.
+ * Engine dùng các module khác qua API của chúng:
+ * <ul>
+ *   <li>{@link Graph} (Đức): kiểm tra road, đổi road khi ambush hoặc dọn sạch zombie;</li>
+ *   <li>{@link RoutePlanner} (Long): gợi ý route, chỉ đọc Graph;</li>
+ *   <li>{@link Inventory} (Long): nhặt đồ, trừ đồ đã dùng trong combat;</li>
+ *   <li>{@link CombatEngine} (Phú): chạy trận đánh, trả {@link CombatResult}.</li>
+ * </ul>
+ */
+public class GameEngine {
+
+    /** Máu hồi khi dùng medkit ngoài combat (bằng CombatEngine dùng trong combat). */
+    public static final int MEDKIT_HEAL = 40;
+    /** Khi đang hộ tống, survivor chịu bao nhiêu % lượng máu player mất trong một trận. */
+    public static final int SURVIVOR_DAMAGE_PERCENT = 50;
+    /** Cấp độ chặng gửi cho CombatEngine: chặng đi và chặng rút lui (khó hơn). */
+    public static final int STAGE_BEFORE_RESCUE = 1;
+    public static final int STAGE_ESCAPE = 2;
+
+    private final GameState state;
+    private final CombatEngine combatEngine;
+    private RouteObjective routeObjective = RouteObjective.LOWEST_ZOMBIES;
+
+    /**
+     * @throws IllegalArgumentException nếu tham số null
+     */
+    public GameEngine(GameState state, CombatEngine combatEngine) {
+        if (state == null || combatEngine == null) {
+            throw new IllegalArgumentException("state và combatEngine không được null");
+        }
+        this.state = state;
+        this.combatEngine = combatEngine;
+    }
+
+    /** Ván mới của mission demo, kèm route gợi ý (ít zombie nhất) tới School. */
+    public static GameEngine newRescueMission(long seed) {
+        GameEngine engine = new GameEngine(RescueMission.newGame(seed), new CombatEngine());
+        engine.state.addMessage("Bắt đầu ở " + RescueMission.SPAWN + ". Hãy tới "
+                + RescueMission.RESCUE_LOCATION + " cứu " + RescueMission.SURVIVOR_NAME + ".");
+        engine.planRoute(RouteObjective.LOWEST_ZOMBIES);
+        return engine;
+    }
+
+    public GameState getState() {
+        return state;
+    }
+
+    /** CombatEngine mà Combat UI dùng để tick trận đang diễn ra. */
+    public CombatEngine getCombatEngine() {
+        return combatEngine;
+    }
+
+    // =====================================================================
+    //  Di chuyển
+    // =====================================================================
+
+    /**
+     * Đi sang một node kề. Road được kiểm tra trên Graph HIỆN TẠI (không tin route cũ):
+     * BLOCKED thì từ chối; có zombie thì mở combat và chỉ tới nơi khi thắng; không có zombie thì tới ngay.
+     *
+     * @param destination tên node kề
+     * @return kết quả, xem {@link MoveOutcome}
+     */
+    public MoveOutcome move(String destination) {
+        if (!canAct()) {
+            return MoveOutcome.NOT_ALLOWED;
+        }
+        Road road = state.getGraph().getRoad(state.getPlayer().getLocation(), destination);
+        if (road == null) {
+            return MoveOutcome.NOT_ADJACENT;
+        }
+        if (!road.getStatus().isPassable()) {
+            state.addMessage("Đường tới " + destination + " đã bị chặn.");
+            return MoveOutcome.BLOCKED;
+        }
+        if (road.getZombieCount() > 0) {
+            startCombat(destination, road.getZombieCount());
+            return MoveOutcome.COMBAT_STARTED;
+        }
+        arrive(destination);
+        return MoveOutcome.MOVED;
+    }
+
+    // Tới node mới: player đi, survivor (nếu đã cứu) đi theo, rồi xét thắng và tính lại route.
+    private void arrive(String destination) {
+        state.getPlayer().moveTo(destination);
+        if (state.getSurvivor().isRescued()) {
+            state.getSurvivor().followTo(destination);
+        }
+        state.addMessage("Đã tới " + destination + ".");
+        checkWin();
+        refreshRoute();
+    }
+
+    // =====================================================================
+    //  Combat
+    // =====================================================================
+
+    // Mở trận: gom số zombie + đồ trong balo thành EncounterRequest gửi cho CombatEngine.
+    private void startCombat(String destination, int zombieCount) {
+        int number = state.nextEncounterNumber();
+        CombatEncounter encounter = combatEngine.startEncounter(buildRequest(zombieCount, number));
+        state.startCombat(encounter, destination);
+        state.setPhase(GamePhase.COMBAT);
+        state.addMessage("Gặp " + zombieCount + " zombie trên đường tới " + destination + "!");
+    }
+
+    private EncounterRequest buildRequest(int zombieCount, int encounterNumber) {
+        Inventory inventory = state.getInventory();
+        int stage = STAGE_BEFORE_RESCUE;
+        if (state.getSurvivor().isRescued()) {
+            stage = STAGE_ESCAPE;
+        }
+        // Không có súng thì không bắn được, dù balo còn đạn
+        int ammo = 0;
+        if (inventory.count(ItemType.GUN) > 0) {
+            ammo = inventory.count(ItemType.AMMO);
+        }
+        // Mỗi trận một seed riêng nhưng vẫn xác định từ seed ván chơi → test lặp lại được
+        long seed = state.getSeed() * 31 + encounterNumber;
+        return new EncounterRequest(zombieCount, stage, seed, state.getPlayer().getHp(), ammo,
+                inventory.count(ItemType.BOMB), inventory.count(ItemType.MEDKIT),
+                inventory.count(ItemType.SERUM));
+    }
+
+    /**
+     * Cho thời gian trong trận trôi {@code deltaMs} (dùng khi không có Combat UI, ví dụ trong test).
+     *
+     * @throws IllegalStateException nếu không đang combat
+     */
+    public CombatSnapshot tickCombat(long deltaMs) {
+        return combatEngine.tick(requireEncounter(), deltaMs);
+    }
+
+    /**
+     * Chuyển một hành động của người chơi (bắn, dao, bom...) cho CombatEngine.
+     *
+     * @throws IllegalStateException nếu không đang combat
+     */
+    public CombatSnapshot combatAction(CombatAction action) {
+        return combatEngine.applyAction(requireEncounter(), action);
+    }
+
+    /**
+     * Kết thúc trận đã xong và áp dụng kết quả ĐÚNG MỘT LẦN: trừ đồ đã dùng, cập nhật máu,
+     * survivor mất máu nếu đang hộ tống. Thắng thì road được dọn sạch (SAFE, 0 zombie) và
+     * player tới node đích; thua thì mission LOST.
+     *
+     * <p>Engine tự lấy kết quả từ CombatEngine thay vì nhận từ UI, để UI không thể đưa kết quả giả.
+     *
+     * @throws IllegalStateException nếu không đang combat hoặc trận chưa kết thúc
+     */
+    public CombatResult finishEncounter() {
+        CombatEncounter encounter = requireEncounter();
+        if (!encounter.isFinished()) {
+            throw new IllegalStateException("Trận đấu chưa kết thúc");
+        }
+        CombatResult result = combatEngine.finish(encounter);
+        String from = state.getPlayer().getLocation();
+        String destination = state.getCombatDestination();
+        state.endCombat();
+
+        applyCombatCost(result);
+        if (!state.getPlayer().isAlive() || !result.isVictory()) {
+            lose("Bạn đã gục ngã trên đường tới " + destination + ".");
+            return result;
+        }
+        if (!state.getSurvivor().isAlive()) {
+            lose(state.getSurvivor().getName() + " đã không qua khỏi.");
+            return result;
+        }
+        state.setPhase(phaseOutsideCombat());
+        state.getGraph().updateRoad(from, destination, RoadStatus.SAFE, 0);
+        state.addMessage("Đã dọn sạch zombie trên đường " + from + " - " + destination + ".");
+        arrive(destination);
+        return result;
+    }
+
+    // Trừ đồ đã dùng, đặt máu còn lại, survivor chịu một phần sát thương nếu đang đi cùng.
+    private void applyCombatCost(CombatResult result) {
+        Inventory inventory = state.getInventory();
+        removeUsed(inventory, ItemType.AMMO, result.getAmmoUsed());
+        removeUsed(inventory, ItemType.BOMB, result.getBombsUsed());
+        removeUsed(inventory, ItemType.MEDKIT, result.getMedkitsUsed());
+        removeUsed(inventory, ItemType.SERUM, result.getSerumsUsed());
+
+        Player player = state.getPlayer();
+        int hpLost = Math.max(0, player.getHp() - result.getRemainingPlayerHp());
+        player.setHp(result.getRemainingPlayerHp());
+        if (state.getSurvivor().isRescued()) {
+            state.getSurvivor().takeDamage(hpLost * SURVIVOR_DAMAGE_PERCENT / 100);
+        }
+    }
+
+    private static void removeUsed(Inventory inventory, ItemType type, int used) {
+        int amount = Math.min(used, inventory.count(type));
+        if (amount > 0) {
+            inventory.remove(type, amount);
+        }
+    }
+
+    private CombatEncounter requireEncounter() {
+        CombatEncounter encounter = state.getActiveEncounter();
+        if (state.getPhase() != GamePhase.COMBAT || encounter == null) {
+            throw new IllegalStateException("Không có trận combat nào đang diễn ra");
+        }
+        return encounter;
+    }
+
+    // =====================================================================
+    //  Nhặt đồ, cứu người, dùng đồ
+    // =====================================================================
+
+    /**
+     * Nhặt hết đồ tại vị trí hiện tại. Mỗi địa điểm chỉ nhặt được một lần (LootMap đảm bảo).
+     *
+     * @return đồ vừa nhặt; rỗng nếu không có, đã nhặt rồi, hoặc không được hành động lúc này
+     */
+    public List<Item> pickup() {
+        if (!canAct()) {
+            return List.of();
+        }
+        String location = state.getPlayer().getLocation();
+        List<Item> loot = state.getLootMap().collect(location);
+        for (Item item : loot) {
+            state.getInventory().add(item);
+        }
+        if (loot.isEmpty()) {
+            state.addMessage("Không còn gì để nhặt ở " + location + ".");
+        } else {
+            state.addMessage("Nhặt được " + loot + " ở " + location + ".");
+        }
+        return loot;
+    }
+
+    /**
+     * Cứu survivor khi player đứng ở School. Chỉ thành công MỘT lần; ngay sau đó ambush xảy ra
+     * (road đổi trạng thái) và route được tính lại.
+     *
+     * @return {@code true} nếu vừa cứu được
+     */
+    public boolean rescue() {
+        Survivor survivor = state.getSurvivor();
+        boolean atShelter = state.getPlayer().getLocation().equals(survivor.getLocation());
+        if (state.getPhase() != GamePhase.PREPARING || survivor.isRescued() || !atShelter) {
+            return false;
+        }
+        survivor.markRescued();
+        state.setPhase(GamePhase.ESCORTING);
+        state.addMessage("Đã cứu " + survivor.getName() + "! Đưa " + survivor.getName() + " về " + RescueMission.SAFE_ZONE + ".");
+        triggerAmbush();
+        refreshRoute();
+        return true;
+    }
+
+    // Ambush chỉ xảy ra một lần. Sau đó dùng DFS kiểm tra còn đường thoát về Safe Zone không.
+    private void triggerAmbush() {
+        if (state.isAmbushTriggered()) {
+            return;
+        }
+        state.markAmbushTriggered();
+        RescueMission.applyAmbush(state.getGraph());
+        state.addMessage("PHỤC KÍCH! Đường School - Stadium đã sập, School - Highway đầy zombie.");
+        if (!DFS.isReachable(state.getGraph(), state.getPlayer().getLocation(), RescueMission.SAFE_ZONE)) {
+            state.addMessage("Không còn đường nào về " + RescueMission.SAFE_ZONE + "!");
+        }
+    }
+
+    /**
+     * Dùng đồ ngoài combat. Hiện chỉ MEDKIT dùng được (hồi {@link #MEDKIT_HEAL} máu);
+     * đạn, bom, serum chỉ có tác dụng trong combat.
+     *
+     * @return {@code true} nếu đã dùng
+     */
+    public boolean useItem(ItemType type) {
+        if (!canAct() || type != ItemType.MEDKIT) {
+            state.addMessage("Món này chỉ dùng được trong combat.");
+            return false;
+        }
+        Player player = state.getPlayer();
+        if (player.getHp() >= Player.MAX_HP) {
+            state.addMessage("Máu đã đầy.");
+            return false;
+        }
+        if (!state.getInventory().use(ItemType.MEDKIT)) {
+            state.addMessage("Hết túi cứu thương.");
+            return false;
+        }
+        player.heal(MEDKIT_HEAL);
+        state.addMessage("Đã hồi máu: " + player.getHp() + "/" + Player.MAX_HP + ".");
+        return true;
+    }
+
+    // =====================================================================
+    //  Route gợi ý
+    // =====================================================================
+
+    /**
+     * Tính route gợi ý từ vị trí hiện tại tới mục tiêu ({@link GameState#getObjective()}) và lưu vào state.
+     * Các lần tính lại tự động sau đó dùng cùng {@code objective}.
+     *
+     * @throws IllegalArgumentException nếu objective null
+     */
+    public RouteResult planRoute(RouteObjective objective) {
+        if (objective == null) {
+            throw new IllegalArgumentException("objective không được null");
+        }
+        routeObjective = objective;
+        RouteResult route = RoutePlanner.plan(state.getGraph(), state.getPlayer().getLocation(),
+                state.getObjective(), objective);
+        state.setCurrentRoute(route);
+        return route;
+    }
+
+    /**
+     * Route còn đi được trên Graph hiện tại không (contract §4 quy tắc 6).
+     * Cùng version thì chắc chắn còn đúng (O(1)); khác version thì kiểm tra lại từng road (O(L * d)).
+     */
+    public boolean isRouteStillValid(RouteResult route) {
+        if (route == null || !route.isReachable()) {
+            return false;
+        }
+        Graph graph = state.getGraph();
+        if (route.getGraphVersion() == graph.getVersion()) {
+            return true;
+        }
+        List<String> nodes = route.getNodeIds();
+        for (int i = 0; i + 1 < nodes.size(); i++) {
+            Road road = graph.getRoad(nodes.get(i), nodes.get(i + 1));
+            if (road == null || !road.getStatus().isPassable()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Sau mỗi thay đổi (đi, ambush, dọn đường) tính lại route; hết game thì bỏ route.
+    private void refreshRoute() {
+        if (state.getPhase().isOver()) {
+            state.setCurrentRoute(null);
+            return;
+        }
+        planRoute(routeObjective);
+    }
+
+    // =====================================================================
+    //  Thắng / thua
+    // =====================================================================
+
+    private boolean canAct() {
+        return state.getPhase() == GamePhase.PREPARING || state.getPhase() == GamePhase.ESCORTING;
+    }
+
+    private GamePhase phaseOutsideCombat() {
+        if (state.getSurvivor().isRescued()) {
+            return GamePhase.ESCORTING;
+        }
+        return GamePhase.PREPARING;
+    }
+
+    // Thắng khi: đang hộ tống, cả hai còn sống và cùng đứng ở Safe Zone.
+    private void checkWin() {
+        Survivor survivor = state.getSurvivor();
+        String location = state.getPlayer().getLocation();
+        if (state.getPhase() == GamePhase.ESCORTING
+                && location.equals(RescueMission.SAFE_ZONE)
+                && survivor.getLocation().equals(location)
+                && survivor.isAlive() && state.getPlayer().isAlive()) {
+            state.setPhase(GamePhase.WON);
+            state.addMessage("CHIẾN THẮNG! Cả hai đã tới " + RescueMission.SAFE_ZONE + " an toàn.");
+        }
+    }
+
+    private void lose(String reason) {
+        state.setPhase(GamePhase.LOST);
+        state.setCurrentRoute(null);
+        state.addMessage("THẤT BẠI: " + reason);
+    }
+}

@@ -5,3 +5,10 @@ out/
 .settings/
 .idea/
 .vscode/
+CLAUDE.local.md
+assets/references/
+tools/
+docs/art/ART_DIRECTION.md
+docs/art/ASSET_MANIFEST.json
+docs/art/MODELLING_RULES.md
+docs/art/REFERENCE_BOARD.html

@@ -137,19 +137,20 @@ public class ZombieAI {
 
         zombie.setAttackCooldown(zombie.getAttackCooldown() - dt);
 
-        // IDLE: lững thững tiến lại, bị đánh thức bởi tiếng ồn hoặc khi người chơi lại gần.
+                // IDLE: lững thững tiến lại, bị đánh thức bởi tiếng ồn hoặc khi người chơi lại gần.
         if (zombie.getState() == Zombie.State.IDLE) {
             if (noiseLevel >= config.wakeNoise
                     || zombie.getDistanceToPlayer() <= config.wakeDistance) {
                 zombie.setState(Zombie.State.DETECT);
                 zombie.setDetectTimer(config.detectDelayMs / 1000.0);
-            } else {
-                double drifted = zombie.getDistanceToPlayer()
-                        - type.getSpeed() * config.idleSpeedFactor * dt;
-                zombie.setDistanceToPlayer(Math.max(range, drifted));
                 return 0;
             }
+            double drifted = zombie.getDistanceToPlayer()
+                    - type.getSpeed() * config.idleSpeedFactor * dt;
+            zombie.setDistanceToPlayer(Math.max(range, drifted));
+            return 0;
         }
+
 
         // DETECT: đứng yên phản ứng, hết thời gian thì đuổi theo.
         if (zombie.getState() == Zombie.State.DETECT) {
@@ -194,7 +195,7 @@ public class ZombieAI {
      *
      * @return true nếu cú đánh này làm zombie chết
      */
-    public boolean takeDamage(Zombie zombie, int damage) {
+        public boolean takeDamage(Zombie zombie, int damage) {
         Objects.requireNonNull(zombie, "zombie");
         if (zombie.isDead()) {
             return false;
@@ -204,6 +205,11 @@ public class ZombieAI {
             zombie.setState(Zombie.State.DEAD);
             return true;
         }
+        if (zombie.getState() == Zombie.State.IDLE) {
+            zombie.setState(Zombie.State.DETECT);
+            zombie.setDetectTimer(config.detectDelayMs / 1000.0);
+        }
         return false;
     }
+
 }

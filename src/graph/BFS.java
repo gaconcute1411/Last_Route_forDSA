@@ -13,10 +13,19 @@ import java.util.Queue;
 import java.util.Set;
 
 public class BFS {
-    // đưa về route có ít road nhất, rỗng nếu không có đường đi
+    /**
+     * Tìm route ít road nhất bằng BFS. Thời gian O(V + E), bộ nhớ O(V).
+     *
+     * @param strategy loại road được phép đi, xem {@link RouteStrategy}
+     * @return các địa điểm theo thứ tự đi; rỗng nếu không có đường, graph null hoặc tên không tồn tại
+     * @throws IllegalArgumentException nếu {@code strategy} là null
+     */
     public static LinkedList<Node> findRoute(Graph graph, String from, String to, RouteStrategy strategy) {
+        if (strategy == null) {
+            throw new IllegalArgumentException("strategy không được null");
+        }
         LinkedList<Node> route = new LinkedList<>();
-        if (graph.getNode(from) == null || graph.getNode(to) == null) {
+        if (graph == null || graph.getNode(from) == null || graph.getNode(to) == null) {
             return route;
         }
 

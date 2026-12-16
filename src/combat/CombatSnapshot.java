@@ -6,6 +6,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+/**
+ * Ảnh chụp trạng thái trận chiến tại một thời điểm (dùng để hiển thị / UI).
+ */
 public class CombatSnapshot {
 
     private int playerHp;
@@ -25,15 +28,26 @@ public class CombatSnapshot {
                           int noiseLevel, int ammoCount,
                           boolean paused, boolean finished, boolean victory) {
         this.playerHp = playerHp;
-        this.activeZombies = activeZombies == null
-                ? new ArrayList<>()
-                : new ArrayList<>(activeZombies);
+        this.activeZombies = copyZombies(activeZombies);
         this.remainingTotalZombies = remainingTotalZombies;
         this.noiseLevel = noiseLevel;
         this.ammoCount = ammoCount;
         this.paused = paused;
         this.finished = finished;
         this.victory = victory;
+    }
+
+    private static List<Zombie> copyZombies(List<Zombie> source) {
+        List<Zombie> result = new ArrayList<>();
+        if (source == null) {
+            return result;
+        }
+        for (Zombie zombie : source) {
+            if (zombie != null) {
+                result.add(zombie.copy());
+            }
+        }
+        return result;
     }
 
     public int getPlayerHp() {
@@ -49,9 +63,7 @@ public class CombatSnapshot {
     }
 
     public void setActiveZombies(List<Zombie> activeZombies) {
-        this.activeZombies = activeZombies == null
-                ? new ArrayList<>()
-                : new ArrayList<>(activeZombies);
+        this.activeZombies = copyZombies(activeZombies);
     }
 
     public int getRemainingTotalZombies() {
@@ -102,15 +114,15 @@ public class CombatSnapshot {
         this.victory = victory;
     }
 
-   @Override
-public String toString() {
-    return "CombatSnapshot{playerHp=" + playerHp
-            + ", activeZombies=" + activeZombies.size()
-            + ", remainingTotalZombies=" + remainingTotalZombies
-            + ", noiseLevel=" + noiseLevel
-            + ", ammoCount=" + ammoCount
-            + ", paused=" + paused
-            + ", finished=" + finished
-            + ", victory=" + victory + "}";
-}
+    @Override
+    public String toString() {
+        return "CombatSnapshot{playerHp=" + playerHp
+                + ", activeZombies=" + activeZombies.size()
+                + ", remainingTotalZombies=" + remainingTotalZombies
+                + ", noiseLevel=" + noiseLevel
+                + ", ammoCount=" + ammoCount
+                + ", paused=" + paused
+                + ", finished=" + finished
+                + ", victory=" + victory + "}";
+    }
 }

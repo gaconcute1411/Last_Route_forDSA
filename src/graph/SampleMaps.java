@@ -63,4 +63,27 @@ public class SampleMaps {
 
         return city;
     }
+
+    /**
+     * Bản đồ cho mission demo (D-06): cùng 13 địa điểm và 22 road như {@link #createCity()},
+     * chỉ khác hai điểm:
+     * <ul>
+     *   <li>{@code School–Highway} bắt đầu là DANGEROUS (bản gốc là INFESTED), vì ambush
+     *       sau khi cứu người mới biến nó thành INFESTED;</li>
+     *   <li>chỉ có đúng 1 survivor, ở School.</li>
+     * </ul>
+     * Số zombie của mỗi road lấy mặc định theo status. Vì đổi một road sau khi tạo nên
+     * map mới có {@code getVersion() == 1}. Không sửa {@link #createCity()}
+     * vì đó là dữ liệu cho test hồi quy.
+     */
+    public static Graph createRescueDemo() {
+        Graph city = createCity();
+        for (String name : city.getNodeNames()) {
+            city.getNode(name).setSurvivorCount(0);
+        }
+        city.getNode("School").setSurvivorCount(1);
+        city.updateRoad("School", "Highway", RoadStatus.DANGEROUS,
+                RoadStatus.DANGEROUS.defaultZombieCount());
+        return city;
+    }
 }

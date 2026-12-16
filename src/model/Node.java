@@ -23,7 +23,11 @@ public class Node {
     public int getSurvivorCount() {
         return survivorCount;
     }
+    /** @throws IllegalArgumentException nếu count âm */
     public void setSurvivorCount(int count) {
+        if (count < 0) {
+            throw new IllegalArgumentException("survivorCount phải >= 0, nhận được " + count);
+        }
         this.survivorCount = count;
     }
     public int getX() {

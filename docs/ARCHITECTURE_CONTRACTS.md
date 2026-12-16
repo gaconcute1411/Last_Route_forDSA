@@ -1,7 +1,7 @@
 # LAST ROUTE - ARCHITECTURE CONTRACTS
 **Nhóm:** Đức (Leader) · Long · Phú  
 **Repository:** [Last_Route_forDSA](https://github.com/gaconcute1411/Last_Route_forDSA)  
-**Trạng thái:** Đề xuất để nhóm thống nhất trước Sprint 0. API mới **chưa được implement**.  
+**Trạng thái:** Phần Đức (§4, §6, D-01) đã implement và có test; chờ Long/Phú review. Mục §5, §7 đã implement từ L-01..L-05, P-01..P-04.  
 **Liên quan:** [TASK_BOARD.md](TASK_BOARD.md)
 
 ## 1. Mục đích và nguyên tắc
@@ -21,9 +21,18 @@ File này quy định cách các module Java trao đổi dữ liệu để ba th
 
 **Chưa có:** `Road` dùng chung, DFS, RoutePlanner, GameState, Inventory, CombatEngine, GUI, tests và build tool.
 
-**Quyết định D-01 cần chốt trước khi code:** JDK (đề xuất Java 17), build/test tool (Maven + JUnit 5 hoặc cách khác), cấu trúc package và cách chạy test. Hiện repository dùng `src/graph`, `src/model`; **không tự chuyển sang `src/main/java`** khi chưa có quyết định chung.
+**Quyết định D-01 (đã chốt):**
 
-Các API bên dưới là **contract dự kiến**, không phải method hiện hữu. Khi chốt Sprint 0, chỉ sửa tài liệu này qua PR nếu cần đổi signature.
+| Mục | Quyết định |
+|---|---|
+| JDK | Java 17 (cú pháp tối đa Java 17; chạy được trên JDK 17+) |
+| Build | `javac` thuần, không Maven/Gradle: `javac -encoding UTF-8 -d out $(find src test -name "*.java")` |
+| Test | Bộ test tự viết (không JUnit): `TestUtils.check/checkEquals`, mỗi file `XxxTest.run()`, đăng ký trong `test/AllTests.java`. Chạy `run-tests.bat` (Windows) hoặc `./run-tests.sh` |
+| Package | Tên thư mục ngay dưới `src/`: `model`, `graph`, `combat`, `item`, `game`, `ui`. Không dùng `src/main/java` |
+| Chạy game | `play.bat` / `./play.sh` (= `java -cp out ui.GameWindow [seed]`); demo console `java -cp out Main` |
+| Phụ thuộc | Một chiều: `model` ← `graph` / `combat` / `item` ← `game` ← `ui`. Chỉ Java Standard Library |
+
+Khi cần đổi signature, sửa tài liệu này trong cùng PR với code/test.
 
 ## 3. Module ownership & boundary
 
@@ -49,13 +58,21 @@ BFS.findRoute(Graph graph, String from, String to, RouteStrategy strategy);
 SampleMaps.createCity();
 ```
 
-**API mới đề xuất:**
+**API mới (đã implement ở D-02):**
 
 ```java
-Road Graph.getRoad(String from, String to);
+Road Graph.getRoad(String from, String to);          // không phân biệt chiều, null nếu không có
 void Graph.updateRoad(String from, String to, RoadStatus status, int zombieCount);
 long Graph.getVersion();
+List<Road> Graph.getRoads();                         // mỗi road một lần, chỉ đọc (để vẽ bản đồ)
+void Graph.addRoad(String from, String to, RoadStatus status, int distance, int zombieCount);
+Graph SampleMaps.createRescueDemo();
 ```
+
+- `addRoad` 4 tham số cũ vẫn giữ: số zombie mặc định theo `RoadStatus.defaultZombieCount()` (SAFE 0, DANGEROUS 2, INFESTED 5, BLOCKED 0).
+- `Edge` giờ đọc status/distance/zombieCount từ `Road` dùng chung (`Edge.getRoad()`); constructor cũ `new Edge(node, status, distance)` vẫn dùng được cho test.
+- `addNode` trùng tên, `addRoad` trùng/tự nối/dữ liệu âm → `IllegalArgumentException` (audit G1, G3, G4). `getNeighbors`, `getNodeNames`, `getRoads` trả bản chỉ đọc (G2). `getNeighbors` tên không tồn tại vẫn trả `null` như cũ.
+- `RouteEvaluator` (Long) đọc `Road.getZombieCount()` và `Graph.getVersion()`.
 
 **Quy tắc:**
 
@@ -89,6 +106,7 @@ Set<String> DFS.reachableNodes(Graph graph, String from);
 | `int estimatedZombies` | Tổng zombie dự kiến trên route |
 | `int totalDistance` | Tổng distance từ Edge/Road |
 | `boolean reachable` | Có tồn tại route hợp lệ hay không |
+| `boolean searchComplete` | *(bổ sung ở L-02)* `false` nếu DFS dừng sớm vì chạm `MAX_EXPLORED`: route là tốt nhất đã thấy, chưa chắc tối ưu |
 
 - `FEWEST_EDGES` sử dụng **BFS**: tìm ít road nhất trong các road có thể đi (`status != BLOCKED`); không có nghĩa là ít zombie nhất. Giữ nguyên `RouteStrategy.DIRECT` của BFS cũ (không cho INFESTED) để không gây regression.
 - `LOWEST_ZOMBIES` dùng **DFS + recursion** liệt kê các *simple paths* trên map nhỏ, so sánh `estimatedZombies`, sau đó `hops`, rồi thứ tự location ID để kết quả ổn định. DFS exhaustive có thể tăng theo cấp số mũ; giới hạn quy mô và công khai giới hạn search nếu có.
@@ -117,7 +135,7 @@ List<Item> Inventory.getItems();
 
 `GameState` chứa ít nhất: `Graph`, vị trí player, HP/infection, **đúng một** Survivor và trạng thái rescued/alive, Inventory, mission phase, active encounter (nếu có), current route/version. Dữ liệu state không được nhân bản và sửa độc lập giữa các màn hình.
 
-**Các action tối thiểu (signature cụ thể chốt ở D-01):**
+**Các action tối thiểu (signature đã implement ở D-05, xem bảng API bên dưới):**
 
 | Action | Input | Trách nhiệm GameEngine |
 |---|---|---|
@@ -130,6 +148,31 @@ List<Item> Inventory.getItems();
 **Mission demo:** Hospital (spawn) → Store (optional) → School (1 survivor) → Stadium (Safe Zone). Bản `createRescueDemo()` nên khởi tạo `School–Highway = DANGEROUS` (khác `createCity()` gốc đang là INFESTED). Sau khi cứu: `School–Stadium = BLOCKED`, `School–Highway = INFESTED`; `School–Airport` vẫn BLOCKED. Đảm bảo vẫn có ít nhất một đường thoát không BLOCKED.
 
 **Win:** Player và survivor đều còn sống, survivor đã được cứu, và cả hai đến Stadium. Không tự động thắng chỉ vì player đến Safe Zone.
+
+**API đã implement (package `game`, D-03/D-05):**
+
+```java
+GameEngine GameEngine.newRescueMission(long seed);
+MoveOutcome GameEngine.move(String destination);     // MOVED, COMBAT_STARTED, NOT_ADJACENT, BLOCKED, NOT_ALLOWED
+List<Item> GameEngine.pickup();
+boolean GameEngine.rescue();
+boolean GameEngine.useItem(ItemType type);           // ngoài combat chỉ MEDKIT (+40 máu)
+CombatSnapshot GameEngine.combatAction(CombatAction action);
+CombatSnapshot GameEngine.tickCombat(long deltaMs);
+CombatResult GameEngine.finishEncounter();
+RouteResult GameEngine.planRoute(RouteObjective objective);
+boolean GameEngine.isRouteStillValid(RouteResult route);
+GameState GameEngine.getState();                     // UI chỉ đọc; setter của GameState là package-private
+```
+
+**Luật cụ thể đã chọn (nhóm có thể đổi):**
+
+- `finishEncounter()` **không nhận** `CombatResult` từ ngoài: engine tự gọi `CombatEngine.finish(...)` để kết quả được áp dụng đúng một lần và UI không đưa kết quả giả được.
+- Road có `zombieCount > 0` (kể cả DANGEROUS) thì mở combat. Thắng xong road thành `SAFE`, 0 zombie (đã dọn sạch).
+- Không có `GUN` trong balo thì `EncounterRequest.ammoCount = 0`. Đồ đã dùng trong trận được trừ khỏi Inventory sau trận.
+- Khi đang hộ tống, survivor mất **50%** lượng máu player mất trong trận (`SURVIVOR_DAMAGE_PERCENT`). Survivor chết → LOST.
+- Stage level gửi cho combat: 1 trước khi cứu, 2 khi rút lui. Seed mỗi trận = `seed * 31 + số thứ tự trận`.
+- Sau rescue: ambush chạy đúng một lần, rồi DFS kiểm tra còn đường về Stadium; route gợi ý được tính lại sau mỗi lần đi, ambush hoặc dọn đường.
 
 ## 7. CombatEngine / Zombie AI (Phú: P-01 đến P-04)
 
