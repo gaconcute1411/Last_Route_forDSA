@@ -1,7 +1,7 @@
 # LAST ROUTE - ARCHITECTURE CONTRACTS
 **Nhóm:** Đức (Leader) · Long · Phú  
 **Repository:** [Last_Route_forDSA](https://github.com/gaconcute1411/Last_Route_forDSA)  
-**Trạng thái:** Đề xuất để nhóm thống nhất trước Sprint 0. API mới **chưa được implement**.  
+**Trạng thái:** D-01 đã chốt (xem §2). API mới ở §4, §6 được cập nhật khi implement.  
 **Liên quan:** [TASK_BOARD.md](TASK_BOARD.md)
 
 ## 1. Mục đích và nguyên tắc
@@ -21,9 +21,18 @@ File này quy định cách các module Java trao đổi dữ liệu để ba th
 
 **Chưa có:** `Road` dùng chung, DFS, RoutePlanner, GameState, Inventory, CombatEngine, GUI, tests và build tool.
 
-**Quyết định D-01 cần chốt trước khi code:** JDK (đề xuất Java 17), build/test tool (Maven + JUnit 5 hoặc cách khác), cấu trúc package và cách chạy test. Hiện repository dùng `src/graph`, `src/model`; **không tự chuyển sang `src/main/java`** khi chưa có quyết định chung.
+**Quyết định D-01 (đã chốt):**
 
-Các API bên dưới là **contract dự kiến**, không phải method hiện hữu. Khi chốt Sprint 0, chỉ sửa tài liệu này qua PR nếu cần đổi signature.
+| Mục | Quyết định |
+|---|---|
+| JDK | Java 17 (cú pháp tối đa Java 17; chạy được trên JDK 17+) |
+| Build | `javac` thuần, không Maven/Gradle: `javac -encoding UTF-8 -d out $(find src test -name "*.java")` |
+| Test | Bộ test tự viết (không JUnit): `TestUtils.check/checkEquals`, mỗi file `XxxTest.run()`, đăng ký trong `test/AllTests.java`. Chạy `run-tests.bat` (Windows) hoặc `./run-tests.sh` |
+| Package | Tên thư mục ngay dưới `src/`: `model`, `graph`, `combat`, `item`, `game`, `ui`. Không dùng `src/main/java` |
+| Chạy game | `play.bat` / `./play.sh` (= `java -cp out ui.GameWindow [seed]`); demo console `java -cp out Main` |
+| Phụ thuộc | Một chiều: `model` ← `graph` / `combat` / `item` ← `game` ← `ui`. Chỉ Java Standard Library |
+
+Khi cần đổi signature, sửa tài liệu này trong cùng PR với code/test.
 
 ## 3. Module ownership & boundary
 
