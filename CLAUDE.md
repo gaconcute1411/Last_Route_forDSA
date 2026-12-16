@@ -89,5 +89,5 @@ Long phải **đọc hiểu và thuyết trình lại** mọi dòng code. Thứ 
   - `RouteEvaluator` đã đọc `Road.getZombieCount()` và `Graph.getVersion()` (Đức sửa khi làm D-02, được đồng ý). Mặc định SAFE=0/DANGEROUS=2/INFESTED=5 nên golden test không đổi.
 - [x] L-03: `Item`, `Inventory`, `ItemSpawner`, `LootMap` (seeded, nhặt 1 lần) — 138/138 pass
 - [x] L-04: `RoutePlanner.planViaSupply`, `InventorySorter` + `SortOrder` (Insertion Sort), `InventoryPanel` — 174/174 pass
-  - [ ] Còn lại: vẽ route lên bản đồ — `CityMapPanel.setRoute(List<String>)` đã có (D-04); `GameWindow` đang tô route gợi ý của `GameEngine`.
+  - [x] Vẽ route ghé tiếp tế lên bản đồ: `GameWindow.routeToShow(...)` gọi `planViaSupply`, rồi `CityMapPanel.setRoute(...)`.
 - [x] L-05: `SupplyRouteTest`, `InventorySorterTest`, `InventoryPanelTest`, `docs/DSA_BIGO.md`
