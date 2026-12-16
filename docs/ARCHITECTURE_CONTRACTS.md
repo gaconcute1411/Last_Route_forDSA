@@ -58,13 +58,21 @@ BFS.findRoute(Graph graph, String from, String to, RouteStrategy strategy);
 SampleMaps.createCity();
 ```
 
-**API mới đề xuất:**
+**API mới (đã implement ở D-02):**
 
 ```java
-Road Graph.getRoad(String from, String to);
+Road Graph.getRoad(String from, String to);          // không phân biệt chiều, null nếu không có
 void Graph.updateRoad(String from, String to, RoadStatus status, int zombieCount);
 long Graph.getVersion();
+List<Road> Graph.getRoads();                         // mỗi road một lần, chỉ đọc (để vẽ bản đồ)
+void Graph.addRoad(String from, String to, RoadStatus status, int distance, int zombieCount);
+Graph SampleMaps.createRescueDemo();
 ```
+
+- `addRoad` 4 tham số cũ vẫn giữ: số zombie mặc định theo `RoadStatus.defaultZombieCount()` (SAFE 0, DANGEROUS 2, INFESTED 5, BLOCKED 0).
+- `Edge` giờ đọc status/distance/zombieCount từ `Road` dùng chung (`Edge.getRoad()`); constructor cũ `new Edge(node, status, distance)` vẫn dùng được cho test.
+- `addNode` trùng tên, `addRoad` trùng/tự nối/dữ liệu âm → `IllegalArgumentException` (audit G1, G3, G4). `getNeighbors`, `getNodeNames`, `getRoads` trả bản chỉ đọc (G2). `getNeighbors` tên không tồn tại vẫn trả `null` như cũ.
+- `RouteEvaluator` (Long) đọc `Road.getZombieCount()` và `Graph.getVersion()`.
 
 **Quy tắc:**
 
