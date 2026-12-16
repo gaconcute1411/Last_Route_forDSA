@@ -4,15 +4,18 @@ import combat.CombatEncounter;
 import game.GameEngine;
 import game.GameState;
 import game.MoveOutcome;
-import item.ItemType;
 import graph.RouteObjective;
+import graph.RoutePlanner;
 import graph.RouteResult;
+import item.ItemSpawner;
+import item.ItemType;
 import model.GamePhase;
 import model.Player;
 
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -46,6 +49,7 @@ public class GameWindow extends JFrame {
     /** Chờ một chút sau khi trận kết thúc để người chơi kịp thấy kết quả trước khi về bản đồ. */
     private static final int COMBAT_END_DELAY_MS = 1500;
     private static final int LOG_LINES = 6;
+    private static final String DEFAULT_SUPPLY = "Store";
     private static final String MAP_CARD = "map";
     private static final String COMBAT_CARD = "combat";
     private static final Color SIDE_BACKGROUND = new Color(0x14161D);
@@ -58,6 +62,10 @@ public class GameWindow extends JFrame {
     private final InventoryPanel inventoryPanel = new InventoryPanel(this::onUseItem);
     private final JLabel statusLabel = new JLabel();
     private final JTextArea logArea = new JTextArea(LOG_LINES, 30);
+    private final JComboBox<String> supplyBox =
+            new JComboBox<>(ItemSpawner.lootLocations().toArray(new String[0]));
+    /** Điểm tiếp tế người chơi muốn ghé, {@code null} nếu đi thẳng tới mục tiêu. */
+    private String supplyStop;
     private CombatPanel combatPanel;
     private Timer combatWatcher;
 
@@ -112,13 +120,26 @@ public class GameWindow extends JFrame {
 
         side.add(actionButton("Nhặt đồ", () -> engine.pickup()));
         side.add(actionButton("Cứu người", this::onRescue));
-        side.add(actionButton("Route ít road nhất (BFS)", () -> engine.planRoute(RouteObjective.FEWEST_EDGES)));
-        side.add(actionButton("Route ít zombie nhất (DFS)", () -> engine.planRoute(RouteObjective.LOWEST_ZOMBIES)));
+        side.add(actionButton("Route ít road nhất (BFS)", () -> onPlanRoute(RouteObjective.FEWEST_EDGES)));
+        side.add(actionButton("Route ít zombie nhất (DFS)", () -> onPlanRoute(RouteObjective.LOWEST_ZOMBIES)));
+        side.add(buildSupplyRow());
         side.add(actionButton("Ván mới", this::onNewGame));
 
         inventoryPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         side.add(inventoryPanel);
         return side;
+    }
+
+    // Một hàng: chọn địa điểm có đồ + nút vẽ route ghé qua đó
+    private JPanel buildSupplyRow() {
+        supplyBox.setSelectedItem(DEFAULT_SUPPLY);
+        JPanel row = new JPanel(new BorderLayout(6, 0));
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+        row.add(supplyBox, BorderLayout.CENTER);
+        row.add(actionButton("Route ghé tiếp tế", this::onPlanSupplyRoute), BorderLayout.EAST);
+        return row;
     }
 
     // Nút bấm: chạy action rồi vẽ lại toàn bộ
@@ -154,6 +175,22 @@ public class GameWindow extends JFrame {
         }
     }
 
+    private void onPlanRoute(RouteObjective objective) {
+        supplyStop = null; // đi thẳng, không ghé tiếp tế nữa
+        engine.planRoute(objective);
+    }
+
+    private void onPlanSupplyRoute() {
+        String chosen = (String) supplyBox.getSelectedItem();
+        if (engine.getState().getLootMap().peek(chosen).isEmpty()) {
+            supplyStop = null;
+            mapPanel.showWarning(chosen + " đã hết đồ, hãy chọn nơi khác.");
+            return;
+        }
+        mapPanel.showWarning(null);
+        supplyStop = chosen;
+    }
+
     private void onUseItem(ItemType type) {
         engine.useItem(type);
         refresh();
@@ -162,6 +199,7 @@ public class GameWindow extends JFrame {
     private void onNewGame() {
         stopCombatWatcher();
         engine = GameEngine.newRescueMission(engine.getState().getSeed() + 1);
+        supplyStop = null;
         mapPanel.showWarning(null);
         cards.show(root, MAP_CARD);
     }
@@ -212,10 +250,31 @@ public class GameWindow extends JFrame {
     //  Vẽ lại theo state
     // =====================================================================
 
+    /**
+     * Route cần tô lên bản đồ: ghé {@code supplyStop} nếu ở đó còn đồ, ngược lại là route gợi ý
+     * của GameEngine. Gọi lại sau mỗi action nên route luôn tính từ vị trí và bản đồ hiện tại.
+     * Chỉ đọc {@code state}, không đổi gì.
+     *
+     * @param supplyStop điểm tiếp tế, {@code null} nếu không ghé đâu
+     * @return {@code null} nếu chưa có route hoặc mission đã kết thúc
+     */
+    public static RouteResult routeToShow(GameState state, String supplyStop) {
+        boolean visitSupply = supplyStop != null && !state.getPhase().isOver()
+                && !state.getLootMap().peek(supplyStop).isEmpty();
+        if (!visitSupply) {
+            return state.getCurrentRoute();
+        }
+        return RoutePlanner.planViaSupply(state.getGraph(), state.getPlayer().getLocation(),
+                supplyStop, state.getObjective());
+    }
+
     private void refresh() {
         GameState state = engine.getState();
         mapPanel.showState(state);
-        RouteResult route = state.getCurrentRoute();
+        if (supplyStop != null && state.getLootMap().peek(supplyStop).isEmpty()) {
+            supplyStop = null; // đã nhặt đồ ở đó, từ giờ đi thẳng tới mục tiêu
+        }
+        RouteResult route = routeToShow(state, supplyStop);
         if (route == null) {
             mapPanel.setRoute(null);
         } else {
@@ -227,17 +286,19 @@ public class GameWindow extends JFrame {
             mapPanel.showWarning("THẤT BẠI! Bấm \"Ván mới\" để chơi lại.");
         }
         inventoryPanel.showItems(state.getInventory().getItems());
-        statusLabel.setText(statusHtml(state));
+        statusLabel.setText(statusHtml(state, route, supplyStop));
         logArea.setText(lastMessages(state.getMessages()));
     }
 
-    private static String statusHtml(GameState state) {
-        RouteResult route = state.getCurrentRoute();
+    private static String statusHtml(GameState state, RouteResult route, String supplyStop) {
         String routeText = "chưa có";
         if (route != null && route.isReachable()) {
             routeText = route.getHops() + " road, ~" + route.getEstimatedZombies() + " zombie";
         } else if (route != null) {
             routeText = "không có đường!";
+        }
+        if (supplyStop != null) {
+            routeText += " (ghé " + supplyStop + ")";
         }
         String survivorText = "đang chờ ở " + state.getSurvivor().getLocation();
         if (state.getSurvivor().isRescued()) {

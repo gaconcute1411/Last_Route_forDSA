@@ -31,6 +31,7 @@ Thư mục `out/` là output, xóa được.
 - Màu road: xanh SAFE, cam DANGEROUS, đỏ INFESTED, xám gạch chéo BLOCKED (không đi được).
 - Ô vàng cạnh địa điểm: còn đồ chưa nhặt. Viền vàng: mục tiêu hiện tại. Dải xanh: route gợi ý
   (nút BFS = ít road nhất, DFS = ít zombie nhất).
+- Muốn ghé lấy đồ trước: chọn địa điểm rồi bấm **Route ghé tiếp tế**. Nhặt đồ xong, route tự quay về mục tiêu chính.
 - Combat: A/D xoay, Space bắn, F dao, B bom, H hồi máu, E serum, P tạm dừng.
 - Thắng khi bạn và Mai cùng còn sống tới Stadium.
 

@@ -37,7 +37,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 |---|---|---|---|---|
 | D-01 | Đức | Chốt JDK, build/test và API contracts (`README`, `docs/ARCHITECTURE_CONTRACTS.md`) | — | IN REVIEW |
 | D-02 | Đức | Shared mutable `Road`, cập nhật hai chiều, `graphVersion` và tests | D-01 | IN REVIEW |
-| L-01 | Long | BFS regression tests; DFS traversal + connectivity | API Graph | TODO |
+| L-01 | Long | BFS regression tests; DFS traversal + connectivity | API Graph | DONE |
 | P-01 | Phú | `Zombie`, `ZombieType`, `CombatEncounter`, combat contracts | D-01 | TODO |
 
 **Mốc M0:** Build chạy; Sample Map cũ không hỏng; thay đổi road đồng bộ hai chiều; 3 người thống nhất API.
@@ -47,8 +47,8 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 | ID | Người | Task / kết quả cần có | Phụ thuộc | Status |
 |---|---|---|---|---|
 | D-03 | Đức | `GameState`, `Player`, 1 `Survivor`, rescue/ambush event | D-02 | IN REVIEW |
-| L-02 | Long | DFS simple paths, risk score, BFS vs safest route, tests | D-02, L-01 | TODO |
-| L-03 | Long | Item/Inventory, seeded random, pickup một lần, tests | GameState API | TODO |
+| L-02 | Long | DFS simple paths, risk score, BFS vs safest route, tests | D-02, L-01 | DONE |
+| L-03 | Long | Item/Inventory, seeded random, pickup một lần, tests | GameState API | DONE |
 | P-02 | Phú | `CombatEngine`: HP, damage, ammo, Walker/Runner/Tank, tests | P-01, Inventory API | TODO |
 
 **Mốc M1:** Có thể kiểm thử Graph, route, item pickup, combat độc lập, chưa cần GUI.
@@ -59,7 +59,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 |---|---|---|---|---|
 | D-04 | Đức | Java Swing/Java2D City Map + ambush warning | D-03, L-02 | IN REVIEW |
 | D-05 | Đức | `GameEngine`: move, rescue, encounter, win/lose | D-03, L-02, L-03, P-02 | IN REVIEW |
-| L-04 | Long | Supply Route, Insertion Sort, Inventory UI, route overlay | L-02, L-03, Map UI API | TODO |
+| L-04 | Long | Supply Route, Insertion Sort, Inventory UI, route overlay | L-02, L-03, Map UI API | DONE |
 | P-03 | Phú | Zombie chase/attack, Noise, finite waves, NORMAL difficulty | P-02 | TODO |
 | P-04 | Phú | Combat View 2.5D, controls, HUD/zombie counter | P-02, P-03 | TODO |
 
@@ -70,7 +70,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 | ID | Người | Task / kết quả cần có | Phụ thuộc | Status |
 |---|---|---|---|---|
 | D-06 | Đức | Tích hợp end-to-end, build/run, README, win/lose tests, review PR | M2 | IN REVIEW |
-| L-05 | Long | Route/Item tests, giải thích DSA + Big-O | L-04 | TODO |
+| L-05 | Long | Route/Item tests, giải thích DSA + Big-O | L-04 | DONE |
 | P-05 | Phú | Combat tests, cân bằng NORMAL, pause/noise/HP/counter | P-04 | TODO |
 
 **Mốc M3:** Clone mới → build → test → chạy trọn một mission, không crash.

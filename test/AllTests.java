@@ -34,6 +34,8 @@ public final class AllTests {
         GameEngineTest.run();
         System.out.println();
         MissionTest.run();
+        System.out.println();
+        GameWindowTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);
