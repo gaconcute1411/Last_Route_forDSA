@@ -1,7 +1,7 @@
 # LAST ROUTE - ARCHITECTURE CONTRACTS
 **Nhóm:** Đức (Leader) · Long · Phú  
 **Repository:** [Last_Route_forDSA](https://github.com/gaconcute1411/Last_Route_forDSA)  
-**Trạng thái:** D-01 đã chốt (xem §2). API mới ở §4, §6 được cập nhật khi implement.  
+**Trạng thái:** Phần Đức (§4, §6, D-01) đã implement và có test; chờ Long/Phú review. Mục §5, §7 đã implement từ L-01..L-05, P-01..P-04.  
 **Liên quan:** [TASK_BOARD.md](TASK_BOARD.md)
 
 ## 1. Mục đích và nguyên tắc
