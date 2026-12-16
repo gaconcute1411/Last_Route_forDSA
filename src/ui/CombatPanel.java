@@ -39,6 +39,7 @@ import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -102,6 +103,9 @@ public class CombatPanel extends JPanel {
     private final Set<Integer> held = new HashSet<>();
     private final Map<Integer, Timer> pendingRelease = new HashMap<>();
     private final Random fxRandom = new Random(1234);
+    private final CombatArt art = new CombatArt();
+    private BufferedImage streetLayer;
+    private double streetYaw;
 
     // ===================== Trạng thái chỉ dùng để vẽ =====================
     private double yaw;
@@ -456,11 +460,8 @@ public class CombatPanel extends JPanel {
             g.translate(shakeX * 10 * u, shakeY * 10 * u);
             drawSky(g, w, h);
             drawSkyline(g, w);
-            drawGround(g, w, h);
-            drawBuildings(g);
-            drawLamps(g);
-            drawRoadMarks(g);
-            drawFog(g, w, h);
+            drawStreet(g, w, h);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             drawDeaths(g);
             drawZombies(g, w, h);
             g.setTransform(base);
@@ -597,12 +598,37 @@ public class CombatPanel extends JPanel {
         }
     }
 
+    /** Nền đường phố chỉ đổi khi xoay camera hoặc thay kích thước. */
+    private void drawStreet(Graphics2D g, int w, int h) {
+        if (streetLayer == null || streetLayer.getWidth() != w || streetLayer.getHeight() != h) {
+            streetLayer = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
+            streetYaw = Double.NaN;
+        }
+        if (Double.isNaN(streetYaw) || Math.abs(yaw - streetYaw) * focal > 0.2) {
+            Graphics2D layer = streetLayer.createGraphics();
+            layer.setBackground(new Color(0, true));
+            layer.clearRect(0, 0, w, h);
+            layer.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            drawGround(layer, w, h);
+            drawRoadMarks(layer);
+            drawCrack(layer);
+            drawBuildings(layer);
+            layer.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            drawLamps(layer);
+            drawStreetProps(layer);
+            drawFog(layer, w, h);
+            layer.dispose();
+            streetYaw = yaw;
+        }
+        g.drawImage(streetLayer, 0, 0, null);
+    }
+
     private void drawGround(Graphics2D g, int w, int h) {
         g.setPaint(new GradientPaint(0, (float) horizon, new Color(46, 40, 44), 0, h, new Color(14, 13, 16)));
         g.fill(new Rectangle2D.Double(0, horizon, w, h - horizon));
 
         Color sidewalk = new Color(74, 70, 74);
-        Color road = new Color(34, 33, 38);
+        Paint road = new GradientPaint(0, (float) horizon, new Color(57, 51, 58), 0, h, new Color(24, 24, 33));
         Color curb = new Color(110, 104, 100);
         fillPoly3D(g, sidewalk, new double[]{-WALL_LAT, 0, 0}, new double[]{-ROAD_HALF, 0, 0},
                 new double[]{-ROAD_HALF, 0, FAR}, new double[]{-WALL_LAT, 0, FAR});
@@ -614,6 +640,31 @@ public class CombatPanel extends JPanel {
                 new double[]{-ROAD_HALF, 0, FAR}, new double[]{-ROAD_HALF - 0.18, 0, FAR});
         fillPoly3D(g, curb, new double[]{ROAD_HALF, 0, 0}, new double[]{ROAD_HALF + 0.18, 0, 0},
                 new double[]{ROAD_HALF + 0.18, 0, FAR}, new double[]{ROAD_HALF, 0, FAR});
+        for (int side : new int[]{-1, 1}) {
+            for (int z = 4; z <= 36; z += 2) {
+                fillPoly3D(g, new Color(43, 40, 48), new double[]{side * 3.6, 0, z},
+                        new double[]{side * WALL_LAT, 0, z}, new double[]{side * WALL_LAT, 0, z + .05},
+                        new double[]{side * 3.6, 0, z + .05});
+            }
+        }
+    }
+
+    /** Biên vết nứt lấy từ Street_Straight_Crack1.gltf, thu hẹp theo làn đường. */
+    private void drawCrack(Graphics2D g) {
+        double[][] rim = {{-2.8,-.1}, {-2.4,.12}, {-1.96,.35}, {-.97,.2}, {-.41,.3}, {0,.21},
+                {.64,.3}, {.93,.3}, {1.23,.55}, {2.05,.12}, {2.43,-.21}, {2.8,.02},
+                {2.43,-.3}, {2.05,-.16}, {1.23,-.3}, {.93,-.24}, {.64,-.3}, {0,-.9},
+                {-.71,-.92}, {-.97,-.32}, {-1.96,-.25}, {-2.4,-.14}, {-2.8,-.2}};
+        double[][] points = new double[rim.length][3];
+        for (int i = 0; i < rim.length; i++) {
+            points[i][0] = rim[i][0] * .84 - .42;
+            points[i][2] = 5.65 + rim[i][1] * .61;
+        }
+        fillPoly3D(g, new Color(93, 78, 69), points);
+        for (double[] point : points) {
+            point[2] = 5.63 + (point[2] - 5.65) * .75;
+        }
+        fillPoly3D(g, new Color(20, 18, 23), points);
     }
 
     private void drawRoadMarks(Graphics2D g) {
@@ -640,11 +691,20 @@ public class CombatPanel extends JPanel {
     }
 
     private void drawBuildings(Graphics2D g) {
+        for (int side : new int[]{-1, 1}) {
+            double x = side * (WALL_LAT + .35);
+            fillPoly3D(g, new Color(33, 30, 39), new double[]{x, 0, 0}, new double[]{x, 0, 110},
+                    new double[]{x, 7, 110}, new double[]{x, 7, 0});
+        }
         for (int i = buildings.size() - 1; i >= 0; i--) {
             Building b = buildings.get(i);
             double lat = b.side * WALL_LAT;
             int base = (int) (24 + 20 * b.tone);
             Color wall = new Color(base, base + 2, base + 8);
+            BufferedImage facade = art.street("building_" + "EAGHBFCD".charAt(i % 8));
+            if (facade != null && b.z0 < 62 && drawFacade(g, b, facade)) {
+                continue;
+            }
             fillPoly3D(g, wall, new double[]{lat, 0, b.z0}, new double[]{lat, 0, b.z1},
                     new double[]{lat, b.height, b.z1}, new double[]{lat, b.height, b.z0});
             // gờ mái
@@ -670,17 +730,82 @@ public class CombatPanel extends JPanel {
         }
     }
 
+    /** Chiếu từng cột ảnh lên tường. Nghịch đảo độ sâu biến thiên tuyến tính trên màn hình. */
+    private boolean drawFacade(Graphics2D g, Building b, BufferedImage image) {
+        // Kéo mặt tiền đầu phố qua mép khung khi camera xoay về phía đó.
+        double start = b.z0 <= 6 ? 1.5 : b.z0;
+        start = Math.max(start, (NEAR + .01 - b.side * WALL_LAT * sinY) / cosY);
+        double[] near = project(b.side * WALL_LAT, 0, start);
+        double[] far = project(b.side * WALL_LAT, 0, b.z1);
+        if (near == null || far == null || Math.abs(far[0] - near[0]) < 2) {
+            return false;
+        }
+        int left = Math.max(-20, (int) Math.floor(Math.min(near[0], far[0])));
+        int right = Math.min(getWidth() + 20, (int) Math.ceil(Math.max(near[0], far[0])));
+        double height = Math.min(b.height, 8.5);
+        for (int x = left; x < right; x++) {
+            double fraction = (x + 0.5 - near[0]) / (far[0] - near[0]);
+            double inverseZ = (1 - fraction) / near[2] + fraction / far[2];
+            double u = fraction / far[2] / inverseZ;
+            if (b.side > 0) {
+                u = 1 - u;
+            }
+            int column = Math.max(0, Math.min(image.getWidth() - 1, (int) (u * image.getWidth())));
+            int top = (int) Math.floor(horizon + focal * (CAM_HEIGHT - height) * inverseZ);
+            int bottom = (int) Math.ceil(horizon + focal * CAM_HEIGHT * inverseZ);
+            g.drawImage(image, x, top, x + 1, bottom, column, 0, column + 1, image.getHeight(), null);
+        }
+        return true;
+    }
+
+    private void drawStreetProps(Graphics2D g) {
+        drawProp(g, "Vehicle_Truck", -2.65, 34, 2.7);
+        drawProp(g, "Container_Green", 4.45, 27, 2.15);
+        drawProp(g, "TrafficBarrier_1", 2.4, 22, 1.05);
+        drawProp(g, "TrafficCone_1", 1.3, 21, 0.58);
+        drawProp(g, "Vehicle_Pickup", 3.25, 16.5, 1.65);
+        drawProp(g, "car_police", -3.05, 14, 1.55);
+        drawProp(g, "TrafficBarrier_1", -2.65, 10.8, 0.92);
+        drawProp(g, "TrafficCone_1", -1.65, 9.6, 0.55);
+        drawProp(g, "Pallet_Broken", 3.9, 8.6, 0.48);
+        drawProp(g, "CinderBlock", 3.2, 7.8, 0.23);
+    }
+
+    private void drawProp(Graphics2D g, String name, double lat, double depth, double height) {
+        BufferedImage image = art.street(name);
+        double[] foot = project(lat, 0, depth);
+        if (image == null || foot == null) {
+            return;
+        }
+        int h = (int) Math.round(focal * height / foot[2]);
+        int w = h * image.getWidth() / image.getHeight();
+        int x = (int) Math.round(foot[0]) - w / 2;
+        int y = (int) Math.round(foot[1]);
+        g.setColor(new Color(0, 0, 0, 105));
+        g.fill(new Ellipse2D.Double(x - w * .07, y - h * .08, w * 1.14, h * .14));
+        g.drawImage(image, x, y - h, w, h, null);
+    }
+
     private void drawLamps(Graphics2D g) {
         Color pole = new Color(18, 18, 22);
         for (int k = 6; k >= 0; k--) {
             double fwd = 7 + 16 * k;
             for (int side = -1; side <= 1; side += 2) {
                 double lat = side * 4.2;
-                fillPoly3D(g, pole, new double[]{lat - 0.07, 0, fwd}, new double[]{lat + 0.07, 0, fwd},
-                        new double[]{lat + 0.07, 4.6, fwd}, new double[]{lat - 0.07, 4.6, fwd});
-                fillPoly3D(g, pole, new double[]{lat - 0.5 * side, 4.55, fwd}, new double[]{lat + 0.07, 4.55, fwd},
-                        new double[]{lat + 0.07, 4.7, fwd}, new double[]{lat - 0.5 * side, 4.7, fwd});
-                double[] head = project(lat - 0.45 * side, 4.5, fwd);
+                BufferedImage lamp = art.street("StreetLights");
+                double[] foot = project(lat, 0, fwd);
+                if (lamp != null && foot != null) {
+                    int height = (int) Math.round(focal * 4.7 / foot[2]);
+                    int width = (int) (height * 0.30);
+                    int poleX = (int) foot[0] + side * width / 16;
+                    g.drawImage(lamp, poleX - side * width, (int) foot[1] - height, side * width, height, null);
+                } else {
+                    fillPoly3D(g, pole, new double[]{lat - 0.07, 0, fwd}, new double[]{lat + 0.07, 0, fwd},
+                            new double[]{lat + 0.07, 4.6, fwd}, new double[]{lat - 0.07, 4.6, fwd});
+                    fillPoly3D(g, pole, new double[]{lat - 0.5 * side, 4.55, fwd}, new double[]{lat + 0.07, 4.55, fwd},
+                            new double[]{lat + 0.07, 4.7, fwd}, new double[]{lat - 0.5 * side, 4.7, fwd});
+                }
+                double[] head = project(lat - (lamp == null ? 0.45 : 1.15) * side, 4.5, fwd);
                 if (head != null && head[2] > 1.0) {
                     double r = Math.max(5, focal * 2.4 / head[2]);
                     g.setPaint(new RadialGradientPaint((float) head[0], (float) head[1], (float) r,
@@ -829,7 +954,16 @@ public class CombatPanel extends JPanel {
         g.translate(x, fy);
         g.rotate(rotate);
         g.scale(hpx, hpx);
-        switch (type) {
+        BufferedImage pose = art.pose(type, st == Zombie.State.CHASE || st == Zombie.State.ATTACK, t);
+        if (pose != null) {
+            double strength = 1 - (1 - tintFog) * (1 - tintRed) * (1 - tintFlash);
+            if (strength > 0) {
+                Color overlay = mix(FOG, RED_FLASH, tintRed / strength);
+                pose = art.tinted(pose, mix(overlay, Color.WHITE, tintFlash / strength), strength);
+            }
+            g.scale(1.0 / 232, 1.0 / 232);
+            g.drawImage(pose, -128, -244, null);
+        } else switch (type) {
             case RUNNER:
                 drawRunner(g, st, phase, t);
                 break;
