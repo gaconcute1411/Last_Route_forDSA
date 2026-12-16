@@ -135,7 +135,7 @@ List<Item> Inventory.getItems();
 
 `GameState` chứa ít nhất: `Graph`, vị trí player, HP/infection, **đúng một** Survivor và trạng thái rescued/alive, Inventory, mission phase, active encounter (nếu có), current route/version. Dữ liệu state không được nhân bản và sửa độc lập giữa các màn hình.
 
-**Các action tối thiểu (signature cụ thể chốt ở D-01):**
+**Các action tối thiểu (signature đã implement ở D-05, xem bảng API bên dưới):**
 
 | Action | Input | Trách nhiệm GameEngine |
 |---|---|---|
@@ -148,6 +148,31 @@ List<Item> Inventory.getItems();
 **Mission demo:** Hospital (spawn) → Store (optional) → School (1 survivor) → Stadium (Safe Zone). Bản `createRescueDemo()` nên khởi tạo `School–Highway = DANGEROUS` (khác `createCity()` gốc đang là INFESTED). Sau khi cứu: `School–Stadium = BLOCKED`, `School–Highway = INFESTED`; `School–Airport` vẫn BLOCKED. Đảm bảo vẫn có ít nhất một đường thoát không BLOCKED.
 
 **Win:** Player và survivor đều còn sống, survivor đã được cứu, và cả hai đến Stadium. Không tự động thắng chỉ vì player đến Safe Zone.
+
+**API đã implement (package `game`, D-03/D-05):**
+
+```java
+GameEngine GameEngine.newRescueMission(long seed);
+MoveOutcome GameEngine.move(String destination);     // MOVED, COMBAT_STARTED, NOT_ADJACENT, BLOCKED, NOT_ALLOWED
+List<Item> GameEngine.pickup();
+boolean GameEngine.rescue();
+boolean GameEngine.useItem(ItemType type);           // ngoài combat chỉ MEDKIT (+40 máu)
+CombatSnapshot GameEngine.combatAction(CombatAction action);
+CombatSnapshot GameEngine.tickCombat(long deltaMs);
+CombatResult GameEngine.finishEncounter();
+RouteResult GameEngine.planRoute(RouteObjective objective);
+boolean GameEngine.isRouteStillValid(RouteResult route);
+GameState GameEngine.getState();                     // UI chỉ đọc; setter của GameState là package-private
+```
+
+**Luật cụ thể đã chọn (nhóm có thể đổi):**
+
+- `finishEncounter()` **không nhận** `CombatResult` từ ngoài: engine tự gọi `CombatEngine.finish(...)` để kết quả được áp dụng đúng một lần và UI không đưa kết quả giả được.
+- Road có `zombieCount > 0` (kể cả DANGEROUS) thì mở combat. Thắng xong road thành `SAFE`, 0 zombie (đã dọn sạch).
+- Không có `GUN` trong balo thì `EncounterRequest.ammoCount = 0`. Đồ đã dùng trong trận được trừ khỏi Inventory sau trận.
+- Khi đang hộ tống, survivor mất **50%** lượng máu player mất trong trận (`SURVIVOR_DAMAGE_PERCENT`). Survivor chết → LOST.
+- Stage level gửi cho combat: 1 trước khi cứu, 2 khi rút lui. Seed mỗi trận = `seed * 31 + số thứ tự trận`.
+- Sau rescue: ambush chạy đúng một lần, rồi DFS kiểm tra còn đường về Stadium; route gợi ý được tính lại sau mỗi lần đi, ambush hoặc dọn đường.
 
 ## 7. CombatEngine / Zombie AI (Phú: P-01 đến P-04)
 
