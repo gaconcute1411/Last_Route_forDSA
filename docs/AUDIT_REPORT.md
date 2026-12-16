@@ -18,7 +18,7 @@
 
 ## 1. Graph / Model — chủ module: Đức
 
-> **Cập nhật:** G1, G2, G3 đã sửa, có test trong `test/GraphTest.java`. G4 đã sửa phần `addRoad` (status null, distance âm) và `Node.setSurvivorCount` âm; phần `BFS.findRoute(..., null)` thuộc module của Long, chưa sửa.
+> **Cập nhật (D-02):** G1, G2, G3 đã sửa, có test trong `test/GraphTest.java`. G4 đã sửa phần `addRoad` (status null, distance/zombie âm) và `Node.setSurvivorCount` âm; phần `BFS.findRoute(..., null)` thuộc module của Long, chưa sửa.
 
 ### 🔴 G1. `addNode` trùng tên xóa sạch đường của node đó
 **File:** `graph/Graph.java` — `addNode(String)`
