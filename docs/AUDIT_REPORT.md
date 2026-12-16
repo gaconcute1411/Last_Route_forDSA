@@ -18,6 +18,8 @@
 
 ## 1. Graph / Model — chủ module: Đức
 
+> **Cập nhật:** G1, G2, G3 đã sửa, có test trong `test/GraphTest.java`. G4 đã sửa phần `addRoad` (status null, distance âm) và `Node.setSurvivorCount` âm; phần `BFS.findRoute(..., null)` thuộc module của Long, chưa sửa.
+
 ### 🔴 G1. `addNode` trùng tên xóa sạch đường của node đó
 **File:** `graph/Graph.java` — `addNode(String)`
 **Tái hiện:** `createCity()` rồi gọi `addNode("Hospital")`. Hospital từ 3 đường còn **0 đường**, nhưng Factory vẫn trỏ tới **object Hospital cũ**, nên đồ thị không còn nhất quán (cạnh một chiều, trỏ vào node "ma").
