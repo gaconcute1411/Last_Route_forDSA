@@ -1,5 +1,7 @@
 # Nguồn và giấy phép
 
+> File `.gltf` không lưu trong repo vì rất nặng và game không dùng lúc chạy. Cần model gốc thì tải từ trang Quaternius và KayKit trong bảng dưới, rồi đặt đúng đường dẫn ghi trong manifest.
+
 Đường dẫn từng file cùng tác giả ảnh nếu có được ghi trong [manifest](ASSET_MANIFEST.json). Các đường dẫn trong manifest tính từ assets/references. Xem [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 | Nguồn | Nội dung | Quyền sử dụng |
