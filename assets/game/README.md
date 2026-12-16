@@ -6,7 +6,7 @@
 
 Chạy từ thư mục gốc sau khi build bằng `java -cp out ui.InventoryPanel`. Panel 380 × 360 đọc PNG 24 × 24 theo tên ItemType và BACKPACK. Khi đóng gói JAR, giữ đường dẫn assets/game/inventory/ ở gốc classpath. Nếu không tìm được PNG, tên vật phẩm và số lượng vẫn hiện.
 
-Bản PNG đã có sẵn. Khi sửa SVG, trên máy Windows cho phép chạy script, chạy `.\tools\ExportInventoryIcons.ps1` từ gốc dự án để xuất lại. Công cụ chỉ xử lý các hình SVG hiện dùng. Giữ hai file LICENSE trong inventory khi bàn giao.
+Bản PNG đã có sẵn. Giữ hai file LICENSE trong inventory khi bàn giao.
 
 ## Cảnh chiến đấu
 
@@ -16,7 +16,7 @@ Mở `play-combat.bat` ở gốc dự án để biên dịch và chạy Combat D
 
 CombatPanel sử dụng WALKER, RUNNER, TANK và 17 PNG trong street. CombatArt đọc từ classpath hoặc thư mục hiện hành lúc tạo panel. Khi thiếu ảnh nhân vật hoặc nhà, panel dùng hình vẽ dự phòng. Khởi động lại sau khi thay PNG.
 
-Chạy `java tools/ExportStreet.java` để xuất lại mặt tiền, xe và đạo cụ từ bảng hình của các model. Nguồn CC0 gồm [KayKit City Builder Bits](https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits) và [Quaternius](https://quaternius.com/packs/zombieapocalypsekit.html). Vết nứt mặt đường dùng biên rút gọn từ Street_Straight_Crack1.
+Mặt tiền, xe và đạo cụ được xuất sẵn từ các model. Nguồn CC0 gồm [KayKit City Builder Bits](https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits) và [Quaternius](https://quaternius.com/packs/zombieapocalypsekit.html). Vết nứt mặt đường dùng biên rút gọn từ Street_Straight_Crack1.
 
 ## Thông số sprite
 
@@ -54,4 +54,4 @@ Có thể cắt sẵn 16 ô khi nạp. Dùng thời gian chạy của game để
 
 - [Quaternius Zombie Apocalypse Kit](https://quaternius.com/packs/zombieapocalypsekit.html) · CC0. Sprite được dựng từ mesh, rig, atlas và clip của bộ này.
 - [Lucide](inventory/LICENSE-ui.txt) cho BACKPACK, AMMO, BOMB. [Tabler](inventory/LICENSE-inventory.txt) cho MEDKIT, SERUM. GUN và KNIFE là ký hiệu nội bộ.
-- [Danh mục hình gốc](../../docs/art/REFERENCE_BOARD.html) và [nguồn tham chiếu](../../docs/art/ASSET_SOURCES.md).
+- [Nguồn và giấy phép](../../docs/art/ASSET_SOURCES.md).
