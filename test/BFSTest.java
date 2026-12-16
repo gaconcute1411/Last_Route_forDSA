@@ -160,6 +160,21 @@ public final class BFSTest {
                 BFS.findRoute(city, "Hospital", "Mars", RouteStrategy.EMERGENCY).isEmpty());
         TestUtils.checkEquals("from == to returns [from]", List.of("Hospital"),
                 TestMaps.names(BFS.findRoute(city, "Hospital", "Hospital", RouteStrategy.SAFE)));
+        TestUtils.check("null names return empty route",
+                BFS.findRoute(city, null, "School", RouteStrategy.SAFE).isEmpty()
+                        && BFS.findRoute(city, "Hospital", null, RouteStrategy.SAFE).isEmpty());
+        TestUtils.check("null graph returns empty route",
+                BFS.findRoute(null, "Hospital", "School", RouteStrategy.SAFE).isEmpty());
+        TestUtils.check("null strategy throws IllegalArgumentException (audit G4)", nullStrategyThrows(city));
+    }
+
+    private static boolean nullStrategyThrows(Graph city) {
+        try {
+            BFS.findRoute(city, "Hospital", "School", null);
+            return false;
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
     }
 
     // ---------- Helpers ----------
