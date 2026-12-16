@@ -62,15 +62,18 @@ Mục tiêu học thuật: **áp dụng cấu trúc dữ liệu và giải thu�
 Last_Route_forDSA/
 ├── src/
 │   ├── Main.java              # demo console: in bản đồ + chạy BFS
-│   ├── model/                 # dữ liệu: Node, Edge, RoadStatus, Zombie, ZombieType
+│   ├── model/                 # dữ liệu: Node, Edge, Road, RoadStatus, Player, Survivor, GamePhase, Zombie, ZombieType
 │   ├── graph/                 # Graph, BFS, DFS, RoutePlanner, RouteEvaluator, RouteResult, SampleMaps
 │   ├── combat/                # CombatEngine, ZombieAI, NoiseSystem, WaveManager + DTO
 │   ├── item/                  # Item, Inventory, ItemSpawner, LootMap, InventorySorter
-│   └── ui/                    # CombatPanel, InventoryPanel (Swing/Java2D)
+│   ├── game/                  # GameState, GameEngine, RescueMission, MoveOutcome
+│   └── ui/                    # GameWindow, CityMapPanel, CombatPanel, InventoryPanel (Swing/Java2D)
 ├── test/                      # BFSTest, DFSTest, UseCaseL01Test, RoutePlannerTest, SupplyRouteTest,
-│                              # Inventory*Test, ItemSpawnerTest, TestMaps, TestUtils, AllTests
+│                              # Inventory*Test, ItemSpawnerTest, GraphTest, GameStateTest, GameEngineTest,
+│                              # MissionTest, CityMapPanelTest, TestMaps, TestUtils, AllTests
 ├── docs/                      # tài liệu kiến trúc, task board, báo cáo này
-└── run-tests.bat              # build + chạy test
+├── run-tests.bat / .sh        # build + chạy test
+└── play.bat / .sh             # build + mở game
 ```
 
 ### 3.2 Phân tầng
@@ -110,8 +113,8 @@ Map<String, Node>       nodes;          // tên → địa điểm
 Map<String, List<Edge>> adjacencyList;  // tên → các đường đi ra
 ```
 
-- **Đồ thị vô hướng:** mỗi con đường được lưu thành 2 cạnh (A→B và B→A).
-- Mỗi cạnh mang `RoadStatus`: `SAFE`, `DANGEROUS`, `INFESTED`, `BLOCKED`, và `distance`.
+- **Đồ thị vô hướng:** mỗi con đường là **một object `Road` dùng chung**, được 2 `Edge` (A→B và B→A) trỏ tới. `Graph.updateRoad(...)` đổi road một lần là cả hai chiều thấy ngay; `Graph.getVersion()` tăng 1 mỗi lần road thực sự đổi.
+- Mỗi road mang `RoadStatus` (`SAFE`, `DANGEROUS`, `INFESTED`, `BLOCKED`), `distance` và `zombieCount`.
 - Bản đồ mẫu (`SampleMaps.createCity()`): **13 địa điểm, 22 đường, 15 survivor, 3 safe zone**.
 - **Tại sao dùng danh sách kề mà không dùng ma trận kề?** Bản đồ thưa (22 cạnh so với tối đa 78), nên danh sách kề tốn bộ nhớ O(V + E) thay vì O(V²), và duyệt hàng xóm nhanh hơn.
 
@@ -179,7 +182,7 @@ Kiến trúc tách hai việc:
 | `RouteResult` | Kết quả chỉ đọc: `nodeIds`, `hops`, `estimatedZombies`, `totalDistance`, `reachable`, `searchComplete` |
 | `RouteObjective` | `FEWEST_EDGES` hoặc `LOWEST_ZOMBIES` |
 
-Số zombie hiện được **ước lượng theo trạng thái road**: SAFE = 0, DANGEROUS = 2, INFESTED = 5. Khi Graph lưu zombie thật (task D-02), chỉ cần sửa `RouteEvaluator.zombiesOn()`.
+Số zombie lấy từ `Road.getZombieCount()` (D-02). Road tạo không ghi số zombie thì mặc định theo status: SAFE = 0, DANGEROUS = 2, INFESTED = 5. Khi người chơi dọn sạch một road, số zombie về 0 và route ít zombie thay đổi theo.
 
 **FEWEST_EDGES** dùng lại BFS (mọi road trừ BLOCKED), độ phức tạp O(V + E).
 
@@ -296,20 +299,20 @@ java -cp out ui.InventoryPanel  # demo balo
 |---|---|---|
 | Graph, BFS, SampleMaps, Main console | Đức / Long | ✅ Hoàn thành |
 | DFS + test hồi quy BFS/DFS (L-01) | Long | ✅ Hoàn thành |
-| RoutePlanner: ít đường nhất / ít zombie nhất (L-02) | Long | ✅ Hoàn thành (zombie đang ước lượng theo status, chờ D-02) |
+| RoutePlanner: ít đường nhất / ít zombie nhất (L-02) | Long | ✅ Hoàn thành (đọc zombie thật trên Road từ D-02) |
 | Combat: Engine, ZombieAI, Noise, Wave, CombatPanel | Phú | ✅ Chạy độc lập được |
-| Shared Road, `updateRoad`, `graphVersion` (D-02) | Đức | ⏳ Chưa làm |
-| GameState, GameEngine, CityMapPanel | Đức | ⏳ Chưa làm |
+| Shared Road, `updateRoad`, `graphVersion` (D-02) + sửa audit G1–G4 | Đức | ✅ Hoàn thành |
+| GameState, GameEngine, CityMapPanel, GameWindow (D-03..D-05) | Đức | ✅ Hoàn thành |
 | Item, Inventory, ItemSpawner (L-03) | Long | ✅ Hoàn thành |
-| Supply route, Insertion Sort, InventoryPanel (L-04) | Long | ✅ Hoàn thành, trừ vẽ route lên bản đồ (chờ `CityMapPanel` ở D-04) |
+| Supply route, Insertion Sort, InventoryPanel (L-04) | Long | ✅ Hoàn thành; `CityMapPanel.setRoute(...)` đã có để vẽ route |
 | Test Route/Item, tài liệu DSA + Big-O (L-05) | Long | ✅ Hoàn thành |
-| Tích hợp end-to-end | Cả nhóm | ⏳ Chưa làm |
+| Tích hợp end-to-end: mission chơi được + `MissionTest` (D-06) | Đức | ✅ Hoàn thành |
 
 ---
 
 ## 8. Hạn chế và hướng phát triển
 
-- **Hạn chế hiện tại:** mỗi con đường được lưu thành 2 `Edge` có trạng thái cố định, nên chưa cập nhật đường cho cả hai chiều được (sẽ giải quyết ở D-02). Màn bản đồ và màn chiến đấu chưa được nối với nhau.
+- **Hạn chế hiện tại:** chỉ có một mission demo; lỗi combat C1–C3 trong `AUDIT_REPORT.md` (module của Phú) chưa sửa.
 - **DFS liệt kê mọi đường đi** có độ phức tạp hàm mũ. Cách này chấp nhận được với bản đồ 13 node; với bản đồ lớn nên chuyển sang **Dijkstra** (trọng số là số zombie) với độ phức tạp O((V + E) log V) dùng `PriorityQueue`.
 - **Build:** có thể chuyển sang **Maven + JUnit 5** và thêm **GitHub Actions** để tự chạy test mỗi khi mở PR.
 - **Gameplay:** thêm độ khó EASY/HARD (chỉ cần tạo `Config` mới) và lưu/tải game.

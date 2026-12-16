@@ -18,11 +18,12 @@
 ## Lệnh thường dùng
 - Build + chạy toàn bộ test: `run-tests.bat` (Windows, chạy từ thư mục gốc; cần `javac`/`java` trong PATH).
 - Build thủ công: `javac -encoding UTF-8 -d out $(find src test -name "*.java")`
-- Chạy: `java -cp out AllTests` · `java -cp out Main` (console BFS) · `java -cp out ui.CombatPanel` (GUI combat).
+- Chạy: `java -cp out AllTests` · `java -cp out Main` (console BFS) · `java -cp out ui.CombatPanel` (GUI combat) · `java -cp out ui.GameWindow [seed]` (cả mission; hoặc `play.bat`/`play.sh`).
+- macOS/Linux: `./run-tests.sh`, `./play.sh`.
 - Luôn dùng `-encoding UTF-8` vì comment có tiếng Việt. Thư mục `out/` là output, xóa được, không commit.
 
 ## Cấu trúc
-- `src/model` dữ liệu · `src/graph` đồ thị + thuật toán tìm đường · `src/combat` logic chiến đấu thuần Java · `src/ui` Swing/Java2D · `src/Main.java` demo console.
+- `src/model` dữ liệu · `src/graph` đồ thị + thuật toán tìm đường · `src/combat` logic chiến đấu thuần Java · `src/item` đồ vật · `src/game` GameState/GameEngine (luật mission) · `src/ui` Swing/Java2D · `src/Main.java` demo console.
 - `test/` bộ test tự viết (không JUnit): `TestUtils.check/checkEquals`, mỗi file `XxxTest.run()`, đăng ký trong `test/AllTests.java`.
 - Package = tên thư mục ngay dưới `src/`. **Không** chuyển sang `src/main/java` khi nhóm chưa chốt (quyết định D-01).
 - Contract API giữa các module: `docs/ARCHITECTURE_CONTRACTS.md`. Danh sách task & phụ thuộc: `docs/TASK_BOARD.md`. Báo cáo thuyết trình: `docs/TECHSTACK_REPORT.md`.
@@ -69,7 +70,7 @@ Long phải **đọc hiểu và thuyết trình lại** mọi dòng code. Thứ 
 
 ## Bẫy đã biết
 - `Graph.getNeighbors(name)` trả `null` nếu tên không tồn tại → luôn kiểm tra `getNode(name) != null` trước.
-- Mỗi road hai chiều hiện là **2 `Edge` riêng, status bất biến** → chưa cập nhật road được. `Road` dùng chung, `updateRoad`, `getVersion()`, zombie count trên road thuộc task **D-02 (Đức), chưa làm**.
+- Mỗi road hai chiều là **một `Road` dùng chung** cho 2 `Edge` (D-02 đã xong). Đổi road chỉ qua `Graph.updateRoad(...)`; `getVersion()` tăng khi road thực sự đổi. `addNode`/`addRoad` trùng sẽ ném `IllegalArgumentException`; `getNeighbors`/`getNodeNames`/`getRoads` chỉ đọc.
 - Thư mục local **chưa phải git repo**; repo thật: `gaconcute1411/Last_Route_forDSA`. Không chạy lệnh git khi chưa có `.git`.
 - Trên máy này `javac` không nằm trong PATH — xem `CLAUDE.local.md`.
 
@@ -85,8 +86,8 @@ Long phải **đọc hiểu và thuyết trình lại** mọi dòng code. Thứ 
 - [x] L-01: `DFS.reachableNodes/isReachable` + `BFSTest`, `DFSTest`, `UseCaseL01Test` (52/52 pass)
 - Audit backend: `docs/AUDIT_REPORT.md` — lỗi của Đức/Phú chỉ báo cáo, chưa sửa.
 - [x] L-02: `RoutePlanner` (FEWEST_EDGES = BFS EMERGENCY, LOWEST_ZOMBIES = DFS quay lui), `RouteEvaluator`, `RouteResult` (+`searchComplete`), `RouteObjective` — 88/88 pass
-  - Zombie đang ước lượng SAFE=0/DANGEROUS=2/INFESTED=5 và `graphVersion = 0`. Khi D-02 xong: sửa `RouteEvaluator.zombiesOn()` + `currentGraphVersion()`, rồi cập nhật golden test.
+  - `RouteEvaluator` đã đọc `Road.getZombieCount()` và `Graph.getVersion()` (Đức sửa khi làm D-02, được đồng ý). Mặc định SAFE=0/DANGEROUS=2/INFESTED=5 nên golden test không đổi.
 - [x] L-03: `Item`, `Inventory`, `ItemSpawner`, `LootMap` (seeded, nhặt 1 lần) — 138/138 pass
 - [x] L-04: `RoutePlanner.planViaSupply`, `InventorySorter` + `SortOrder` (Insertion Sort), `InventoryPanel` — 174/174 pass
-  - [ ] Còn lại: vẽ route lên bản đồ, chờ `CityMapPanel` (D-04, Đức).
+  - [ ] Còn lại: vẽ route lên bản đồ — `CityMapPanel.setRoute(List<String>)` đã có (D-04); `GameWindow` đang tô route gợi ý của `GameEngine`.
 - [x] L-05: `SupplyRouteTest`, `InventorySorterTest`, `InventoryPanelTest`, `docs/DSA_BIGO.md`

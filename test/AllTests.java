@@ -32,6 +32,8 @@ public final class AllTests {
         CityMapPanelTest.run();
         System.out.println();
         GameEngineTest.run();
+        System.out.println();
+        MissionTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);
