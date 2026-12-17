@@ -2,6 +2,8 @@ package combat;
 
 import model.Zombie;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -20,6 +22,7 @@ import java.util.Objects;
  * ({@code ZombieAI.Config.normal()}, {@code NoiseSystem.Config.normal()},
  * {@code WaveManager.Config.normal()}). Muốn chỉnh NORMAL thì sửa giá trị trong các Config đó;
  * muốn độ khó khác thì dựng ba hệ thống với Config riêng rồi dùng constructor 3 tham số.
+ * Muốn dùng hồ sơ theo màn: {@code new CombatEngine(CombatProfile.forLevel(n))}.
  *
  * <p>Quy ước đơn vị: khoảng cách tính theo "mét" game, tốc độ là mét/giây,
  * hồi chiêu của zombie tính bằng giây, còn deltaMs và các bộ đếm nội bộ tính bằng ms.
@@ -67,6 +70,21 @@ public class CombatEngine {
         this.zombieAI = Objects.requireNonNull(zombieAI, "zombieAI");
         this.noiseSystem = Objects.requireNonNull(noiseSystem, "noiseSystem");
         this.waveManager = Objects.requireNonNull(waveManager, "waveManager");
+    }
+
+    /** Dùng Config NORMAL của cả ba hệ thống, riêng ZombieAI và WaveManager theo profile. */
+    public CombatEngine(CombatProfile profile) {
+        this(new ZombieAI(profile), new NoiseSystem(), new WaveManager(profile));
+    }
+
+    /** Profile đang dùng của WaveManager (NORMAL nếu dựng bằng constructor cũ). */
+    public CombatProfile getProfile() {
+        return waveManager.getProfile();
+    }
+
+    /** Trận theo profile hiện tại có boss hay không (chưa có logic sinh boss). */
+    public boolean hasBoss() {
+        return waveManager.getProfile().hasBoss();
     }
 
     // =====================================================================
@@ -458,11 +476,28 @@ public class CombatEngine {
         return new CombatSnapshot(
                 e.getPlayerHp(),
                 e.getActiveZombies(),
+                previewUpcoming(e),
                 e.getRemainingTotalZombies(),
                 noiseSystem.getLevel(e),
                 e.getAmmoCount(),
                 e.isPaused(),
                 e.isFinished(),
                 e.isVictory());
+    }
+
+    /**
+     * Xem trước tối đa UPCOMING_PREVIEW_LIMIT zombie đầu hàng đợi theo thứ tự sẽ xuất hiện.
+     * Chỉ duyệt bằng iterator, không poll nên hàng đợi thật không đổi;
+     * CombatSnapshot sẽ sao chép từng con.
+     */
+    private static List<Zombie> previewUpcoming(CombatEncounter e) {
+        List<Zombie> preview = new ArrayList<>(CombatSnapshot.UPCOMING_PREVIEW_LIMIT);
+        for (Zombie zombie : e.getSpawnQueue()) {
+            if (preview.size() >= CombatSnapshot.UPCOMING_PREVIEW_LIMIT) {
+                break;
+            }
+            preview.add(zombie);
+        }
+        return preview;
     }
 }

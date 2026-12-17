@@ -98,6 +98,7 @@ public class ZombieAI {
     }
 
     private final Config config;
+    private final CombatProfile profile;
 
     /** Dùng cấu hình NORMAL. */
     public ZombieAI() {
@@ -105,11 +106,30 @@ public class ZombieAI {
     }
 
     public ZombieAI(Config config) {
+        this(config, CombatProfile.NORMAL);
+    }
+
+    /** Dùng Config NORMAL cùng một CombatProfile. */
+    public ZombieAI(CombatProfile profile) {
+        this(Config.normal(), profile);
+    }
+
+    public ZombieAI(Config config, CombatProfile profile) {
         this.config = Objects.requireNonNull(config, "config");
+        this.profile = Objects.requireNonNull(profile, "profile");
     }
 
     public Config getConfig() {
         return config;
+    }
+
+    public CombatProfile getProfile() {
+        return profile;
+    }
+
+    /** Tầm phát hiện đang áp dụng: theo profile, trừ khi là NORMAL kế thừa. */
+    private double wakeDistance() {
+        return profile.isLegacy() ? config.wakeDistance : profile.getDetectionRange();
     }
 
     /**
@@ -140,7 +160,7 @@ public class ZombieAI {
                 // IDLE: lững thững tiến lại, bị đánh thức bởi tiếng ồn hoặc khi người chơi lại gần.
         if (zombie.getState() == Zombie.State.IDLE) {
             if (noiseLevel >= config.wakeNoise
-                    || zombie.getDistanceToPlayer() <= config.wakeDistance) {
+                    || zombie.getDistanceToPlayer() <= wakeDistance()) {
                 zombie.setState(Zombie.State.DETECT);
                 zombie.setDetectTimer(config.detectDelayMs / 1000.0);
                 return 0;
@@ -172,7 +192,7 @@ public class ZombieAI {
             zombie.setState(Zombie.State.ATTACK);
             if (zombie.getAttackCooldown() <= 0) {
                 zombie.setAttackCooldown(config.attackCooldownSec);
-                return attackDamage(type, stageLevel, damageMultiplier);
+                return attackDamage(type, stageLevel, damageMultiplier * zombie.getDamageMultiplier());
             }
         } else {
             zombie.setState(Zombie.State.CHASE);

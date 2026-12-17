@@ -20,15 +20,29 @@ public class CombatSnapshot {
     private boolean finished;
     private boolean victory;
 
+    /** Số zombie tối đa trong danh sách xem trước hàng đợi. */
+    public static final int UPCOMING_PREVIEW_LIMIT = 5;
+
+    private List<Zombie> upcomingZombies;
+
     public CombatSnapshot() {
         this.activeZombies = new ArrayList<>();
+        this.upcomingZombies = new ArrayList<>();
     }
 
     public CombatSnapshot(int playerHp, List<Zombie> activeZombies, int remainingTotalZombies,
                           int noiseLevel, int ammoCount,
                           boolean paused, boolean finished, boolean victory) {
+        this(playerHp, activeZombies, null, remainingTotalZombies, noiseLevel, ammoCount,
+                paused, finished, victory);
+    }
+
+    public CombatSnapshot(int playerHp, List<Zombie> activeZombies, List<Zombie> upcomingZombies,
+                          int remainingTotalZombies, int noiseLevel, int ammoCount,
+                          boolean paused, boolean finished, boolean victory) {
         this.playerHp = playerHp;
         this.activeZombies = copyZombies(activeZombies);
+        this.upcomingZombies = copyZombies(upcomingZombies);
         this.remainingTotalZombies = remainingTotalZombies;
         this.noiseLevel = noiseLevel;
         this.ammoCount = ammoCount;
@@ -64,6 +78,15 @@ public class CombatSnapshot {
 
     public void setActiveZombies(List<Zombie> activeZombies) {
         this.activeZombies = copyZombies(activeZombies);
+    }
+
+    /** Bản sao các zombie sắp ra (tối đa {@link #UPCOMING_PREVIEW_LIMIT}), theo thứ tự sẽ xuất hiện. */
+    public List<Zombie> getUpcomingZombies() {
+        return Collections.unmodifiableList(upcomingZombies);
+    }
+
+    public void setUpcomingZombies(List<Zombie> upcomingZombies) {
+        this.upcomingZombies = copyZombies(upcomingZombies);
     }
 
     public int getRemainingTotalZombies() {
@@ -118,6 +141,7 @@ public class CombatSnapshot {
     public String toString() {
         return "CombatSnapshot{playerHp=" + playerHp
                 + ", activeZombies=" + activeZombies.size()
+                + ", upcomingZombies=" + upcomingZombies.size()
                 + ", remainingTotalZombies=" + remainingTotalZombies
                 + ", noiseLevel=" + noiseLevel
                 + ", ammoCount=" + ammoCount

@@ -162,6 +162,7 @@ public class WaveManager {
     }
 
     private final Config config;
+    private final CombatProfile profile;
 
     /** Dùng cấu hình NORMAL. */
     public WaveManager() {
@@ -169,7 +170,17 @@ public class WaveManager {
     }
 
     public WaveManager(Config config) {
+        this(config, CombatProfile.NORMAL);
+    }
+
+    /** Dùng Config NORMAL cùng một CombatProfile. */
+    public WaveManager(CombatProfile profile) {
+        this(Config.normal(), profile);
+    }
+
+    public WaveManager(Config config, CombatProfile profile) {
         this.config = Objects.requireNonNull(config, "config");
+        this.profile = Objects.requireNonNull(profile, "profile");
         if (config.tankWeightCap + config.runnerWeightCap > 100) {
             throw new IllegalArgumentException(
                     "tankWeightCap + runnerWeightCap không được vượt quá 100");
@@ -178,6 +189,10 @@ public class WaveManager {
 
     public Config getConfig() {
         return config;
+    }
+
+    public CombatProfile getProfile() {
+        return profile;
     }
 
     /**
@@ -200,11 +215,22 @@ public class WaveManager {
         int stage = Math.max(1, encounter.getStageLevel());
         Random rng = new Random(seed);
 
-        int tankWeight = (int) Math.min(config.tankWeightCap,
-                config.tankBaseWeight + (long) config.tankWeightPerStage * (stage - 1));
-        int runnerWeight = (int) Math.min(config.runnerWeightCap,
-                config.runnerBaseWeight + (long) config.runnerWeightPerStage * (stage - 1));
-        int walkerWeight = 100 - tankWeight - runnerWeight;
+        int tankWeight;
+        int runnerWeight;
+        int walkerWeight;
+        if (profile.isLegacy()) {
+            tankWeight = (int) Math.min(config.tankWeightCap,
+                    config.tankBaseWeight + (long) config.tankWeightPerStage * (stage - 1));
+            runnerWeight = (int) Math.min(config.runnerWeightCap,
+                    config.runnerBaseWeight + (long) config.runnerWeightPerStage * (stage - 1));
+            walkerWeight = 100 - tankWeight - runnerWeight;
+        } else {
+            tankWeight = profile.getTankPercent();
+            runnerWeight = profile.getRunnerPercent();
+            walkerWeight = profile.getWalkerPercent();
+        }
+
+        boolean bossLast = !profile.isLegacy() && profile.hasBoss();
 
         encounter.getActiveZombies().clear();
         encounter.getSpawnQueue().clear();
@@ -221,7 +247,15 @@ public class WaveManager {
             }
             double distance = config.spawnDistanceMin
                     + rng.nextDouble() * (config.spawnDistanceMax - config.spawnDistanceMin);
-            encounter.getSpawnQueue().add(new Zombie(i, type, distance));
+            if (bossLast && i == zombieCount) {
+                // Boss là con cuối cùng của hàng đợi: xuất hiện sau cùng nhưng vẫn phải hạ gục mới thắng.
+                // Vẫn tiêu thụ rng như zombie thường nên các con trước đó giữ nguyên theo seed.
+                encounter.getSpawnQueue().add(Zombie.createBoss(i, ZombieType.TANK,
+                        config.spawnDistanceMax, profile.getBossHpMultiplier(),
+                        profile.getBossDamageMultiplier(), profile.getBossScale()));
+            } else {
+                encounter.getSpawnQueue().add(new Zombie(i, type, distance));
+            }
         }
 
         int initial = Math.min(config.initialActive, zombieCount);
@@ -261,6 +295,9 @@ public class WaveManager {
 
     /** Số zombie tối đa được phép có mặt cùng lúc ở cấp độ này. */
     public int getMaxActive(int stageLevel) {
+        if (!profile.isLegacy()) {
+            return profile.getMaxZombies();
+        }
         return Math.min(config.maxActiveCap, config.baseMaxActive + stageLevel / 2);
     }
 
