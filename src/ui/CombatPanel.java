@@ -37,6 +37,7 @@ import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
@@ -65,7 +66,7 @@ import java.util.Set;
  * nằm dưới dấu + ({@link CombatEngine#setAim}); bắn trúng hay không vẫn do engine quyết định.
  *
  * <p>Phím: W/S tiến/lùi, A/D xoay (nhả ra thì giữ nguyên hướng), 1-5 chọn món, Space dùng món đang cầm,
- * F chém nhanh, P tạm dừng. B/H/E vẫn dùng ngay bom/hồi máu/serum.
+ * F đổi qua lại giữa súng và dao, P tạm dừng. B/H/E vẫn dùng ngay bom/hồi máu/serum.
  */
 @SuppressWarnings({"serial", "this-escape"})
 public class CombatPanel extends JPanel {
@@ -102,6 +103,10 @@ public class CombatPanel extends JPanel {
     private static final double WALL_LAT = 5.6;
     private static final double FAR = 400.0;
 
+    // ===================== Súng trên tay (đơn vị: màn hình cao 600) =====================
+    private static final double GUN_SCALE = 0.54;
+    private static final double GUN_TILT = -0.10;
+
     private static final Color FOG = new Color(72, 52, 64);
     private static final Color RED_FLASH = new Color(200, 30, 30);
 
@@ -121,6 +126,7 @@ public class CombatPanel extends JPanel {
     private BufferedImage streetLayer;
     private double streetYaw;
     private double streetAdvance;
+    private AffineTransform sceneBase = new AffineTransform();
     /** Đang xoay hoặc bước thì tắt khử răng cưa và làm mịn ảnh cho kịp, dừng lại thì vẽ kỹ. */
     private boolean streetRough;
     private BufferedImage vignette;
@@ -138,9 +144,11 @@ public class CombatPanel extends JPanel {
     private double animMs;
     private double shakeX;
     private double shakeY;
-    private double muzzle;
+    private final MuzzleFx muzzleFx = new MuzzleFx();
     private double recoil;
     private double slash;
+    /** 1 khi vừa đổi món, giảm về 0 trong lúc tay đưa món mới lên. */
+    private double swapIn;
     private double bombFlash;
     private double healFlash;
     private double hurt;
@@ -347,8 +355,9 @@ public class CombatPanel extends JPanel {
     }
 
     private void decayEffects() {
-        muzzle = Math.max(0, muzzle - FRAME_MS / 90.0);
-        recoil = Math.max(0, recoil - FRAME_MS / 160.0);
+        muzzleFx.update(FRAME_MS);
+        recoil = Math.max(0, recoil - FRAME_MS / 300.0);
+        swapIn = Math.max(0, swapIn - FRAME_MS / 200.0);
         slash = Math.max(0, slash - FRAME_MS / 260.0);
         bombFlash = Math.max(0, bombFlash - FRAME_MS / 550.0);
         healFlash = Math.max(0, healFlash - FRAME_MS / 450.0);
@@ -359,7 +368,7 @@ public class CombatPanel extends JPanel {
         shakeX = (fxRandom.nextDouble() * 2 - 1) * mag;
         shakeY = (fxRandom.nextDouble() * 2 - 1) * mag;
         for (Map.Entry<Integer, Double> en : hitFlash.entrySet()) {
-            en.setValue(Math.max(0, en.getValue() - FRAME_MS / 150.0));
+            en.setValue(Math.max(0, en.getValue() - FRAME_MS / 260.0));
         }
         noticeLife = Math.max(0, noticeLife - FRAME_MS / 1200.0);
         for (FloatingText text : floatingTexts) {
@@ -424,7 +433,7 @@ public class CombatPanel extends JPanel {
             return;
         }
         if (action == CombatAction.SHOOT && snapshot.getAmmoCount() == 0) {
-            showNotice("HẾT ĐẠN · bấm 2 để cầm dao");
+            showNotice("HẾT ĐẠN · bấm F để cầm dao");
         } else if (action == CombatAction.SHOOT) {
             showNotice("CHƯA TRÚNG AI · xoay A/D để đưa dấu + vào zombie");
         } else if (action == CombatAction.KNIFE) {
@@ -460,7 +469,7 @@ public class CombatPanel extends JPanel {
         snapshot = engine.applyAction(encounter, action);
 
         if (snapshot.getAmmoCount() < ammoBefore) {
-            muzzle = 1;
+            muzzleFx.fire();
             recoil = 1;
             shake = Math.max(shake, 0.3);
         }
@@ -483,7 +492,6 @@ public class CombatPanel extends JPanel {
         }
         if (action == CombatAction.PAUSE) {
             // Hiệu ứng loé ngắn không được đóng băng giữa chừng khi tạm dừng.
-            muzzle = 0;
             recoil = 0;
             slash = 0;
             bombFlash = 0;
@@ -494,6 +502,10 @@ public class CombatPanel extends JPanel {
     }
 
     private void select(Held next) {
+        if (next != item) {
+            swapIn = 1;
+            slash = 0;
+        }
         item = next;
         observe();
         repaint();
@@ -578,7 +590,9 @@ public class CombatPanel extends JPanel {
                     select(Held.SERUM);
                     break;
                 case KeyEvent.VK_F:
-                    perform(CombatAction.KNIFE);
+                    if (!repeat) {
+                        select(item == Held.KNIFE ? Held.GUN : Held.KNIFE);
+                    }
                     break;
                 case KeyEvent.VK_B:
                     if (!repeat) {
@@ -648,7 +662,9 @@ public class CombatPanel extends JPanel {
             sinY = Math.sin(yaw);
 
             AffineTransform base = g.getTransform();
-            g.translate(shakeX * 10 * u, shakeY * 10 * u);
+            sceneBase = base;
+            // Súng giật thì góc nhìn hất lên theo, cảnh vật tụt xuống một chút
+            g.translate(shakeX * 10 * u, shakeY * 10 * u + recoil * recoil * 12 * u);
             drawSky(g, w, h);
             drawSkyline(g, w);
             drawStreet(g, w, h);
@@ -663,7 +679,7 @@ public class CombatPanel extends JPanel {
             drawHud(g, w, h);
             drawAimHud(g, w, h);
             boolean onTarget = aimed != null && aimed.getId() == encounter.getAimedZombieId();
-            CombatAimHud.drawCrosshair(g, cx, horizon, u, onTarget);
+            CombatAimHud.drawCrosshair(g, cx, horizon, u, onTarget, recoil);
             drawFloatingTexts(g, h);
             drawNotice(g, w, h);
             drawOverlay(g, w, h);
@@ -740,7 +756,7 @@ public class CombatPanel extends JPanel {
 
     private void drawSky(Graphics2D g, int w, int h) {
         g.setPaint(new GradientPaint(0, 0, new Color(8, 8, 22), 0, (float) horizon, new Color(140, 62, 56)));
-        g.fill(new Rectangle2D.Double(0, 0, w, horizon + 2));
+        g.fill(new Rectangle2D.Double(0, -40, w, horizon + 42)); // dư phía trên cho lúc rung màn hình
 
         // Sao
         for (double[] s : stars) {
@@ -835,6 +851,13 @@ public class CombatPanel extends JPanel {
             cameraZ = 0;
             streetYaw = yaw;
             streetAdvance = advance;
+        }
+        if (screen.getTranslateY() > sceneBase.getTranslateY()) { // cảnh tụt xuống khi súng giật: lấp dải trống phía trên
+            g.setTransform(AffineTransform.getTranslateInstance(sceneBase.getTranslateX(), sceneBase.getTranslateY()));
+            Shape clip = g.getClip();
+            g.clipRect(0, 0, pixelW, (int) Math.ceil(screen.getTranslateY() - sceneBase.getTranslateY()) + 1);
+            g.drawImage(streetLayer, 0, 0, null);
+            g.setClip(clip);
         }
         g.setTransform(AffineTransform.getTranslateInstance(
                 Math.rint(screen.getTranslateX()), Math.rint(screen.getTranslateY())));
@@ -1201,16 +1224,24 @@ public class CombatPanel extends JPanel {
         tintFog = Math.min(0.6, Math.max(0, (dr.distance - 4) / 22.0));
         tintRed = st == Zombie.State.ATTACK ? 0.14 : 0;
         Double fl = hitFlash.get(z.getId());
-        tintFlash = fl == null ? 0 : Math.min(1, fl) * 0.85;
+        tintFlash = fl == null ? 0 : Math.min(1, fl) * 0.35;
 
         double phase = dr.distance * 3.2 + z.getId();
         double sway = Math.sin(t * 1.6 + z.getId() * 1.7) * 0.02;
         double lean = (type == ZombieType.RUNNER && st != Zombie.State.IDLE) ? 0.10 : 0;
-        double lunge = st == Zombie.State.ATTACK ? 1.0 + 0.025 * Math.sin(t * 14 + z.getId()) : 1.0;
-        drawBody(g, type, st, dr.sx, dr.fy, hpx * lunge, phase, t + z.getId(), sway + lean, 1.0);
+        // Sắp cắn thì chồm về phía người chơi, trúng đòn thì bật ngửa ra sau
+        boolean biting = st == Zombie.State.ATTACK && (z.getAttackCooldown() < 0.2 || z.getAttackCooldown() > 1.3);
+        double lunge = (biting ? 1.10 : 1.0) * (1 - 0.06 * tintFlash);
+        double side = z.getId() % 2 == 0 ? 1 : -1;
+        sway += side * 0.16 * tintFlash;
+        drawBody(g, type, st, dr.sx, dr.fy, hpx * lunge, phase, t + z.getId(), sway + lean, 1.0,
+                CombatArt.frameFor(type, st, t + z.getId() * 0.37, z.getAttackCooldown()));
         tintFlash = 0;
         tintRed = 0;
         tintFog = 0;
+        if (fl != null && fl > 0) {
+            drawBlood(g, z.getId() + z.getCurrentHp(), dr.sx, dr.fy - hpx * 0.66, hpx * 0.5, 1 - fl);
+        }
 
         drawZombieOverhead(g, z, dr, t);
         drawDistance(g, dr);
@@ -1233,7 +1264,7 @@ public class CombatPanel extends JPanel {
     // Bốn góc khung ngắm quanh con sẽ trúng đòn của món đang cầm; đổi sang xanh khi dao cũng với tới
     private void drawReticle(Graphics2D g, Draw dr, double t) {
         boolean inKnifeRange = dr.zombie.getDistanceToPlayer() <= engine.getKnifeRange();
-        double half = dr.hpx * 0.36 * (1 + 0.03 * Math.sin(t * 6));
+        double half = dr.hpx * 0.30 * (1 + 0.03 * Math.sin(t * 6));
         double top = dr.fy - dr.hpx * 1.02;
         double bottom = dr.fy;
         double arm = Math.max(8, half * 0.35);
@@ -1309,7 +1340,7 @@ public class CombatPanel extends JPanel {
 
     /** Vẽ thân zombie trong hệ toạ độ đơn vị (chân ở gốc, đỉnh đầu ở y = -1). */
     private void drawBody(Graphics2D g, ZombieType type, Zombie.State st, double x, double fy, double hpx,
-                          double phase, double t, double rotate, double alpha) {
+                          double phase, double t, double rotate, double alpha, int frame) {
         AffineTransform old = g.getTransform();
         java.awt.Composite oldComp = g.getComposite();
         if (alpha < 1) {
@@ -1318,15 +1349,18 @@ public class CombatPanel extends JPanel {
         g.translate(x, fy);
         g.rotate(rotate);
         g.scale(hpx, hpx);
-        BufferedImage pose = art.pose(type, st == Zombie.State.CHASE || st == Zombie.State.ATTACK, t);
+        double pixelHeight = hpx * old.getScaleY();
+        BufferedImage pose = art.pose(type, frame, pixelHeight);
         if (pose != null) {
             double strength = 1 - (1 - tintFog) * (1 - tintRed) * (1 - tintFlash);
             if (strength > 0) {
                 Color overlay = mix(FOG, RED_FLASH, tintRed / strength);
                 pose = art.tinted(pose, mix(overlay, Color.WHITE, tintFlash / strength), strength);
             }
-            g.scale(1.0 / 232, 1.0 / 232);
-            g.drawImage(pose, -128, -244, null);
+            double unit = CombatArt.FRAME_W / (double) pose.getWidth() / CombatArt.BODY_H;
+            g.translate(-CombatArt.FRAME_W / 2.0 / CombatArt.BODY_H, -CombatArt.FOOT_Y / (double) CombatArt.BODY_H);
+            g.scale(unit, unit);
+            g.drawImage(pose, 0, 0, null);
         } else switch (type) {
             case RUNNER:
                 drawRunner(g, st, phase, t);
@@ -1615,21 +1649,32 @@ public class CombatPanel extends JPanel {
             tintFlash = Math.max(0, 0.6 - k * 1.5);
             double dir = (p.id % 2 == 0) ? 1 : -1;
             double ease = 1 - (1 - k) * (1 - k);
-            drawBody(g, p.type, Zombie.State.CHASE, p.sx, p.fy + p.hpx * 0.10 * ease, p.hpx, p.phase, 0,
-                    dir * ease * 1.25, 1 - k);
+            // Ngã ngửa ra sau: nhìn từ trước thì người ngắn lại dần trên mặt đường
+            AffineTransform old = g.getTransform();
+            g.translate(p.sx, p.fy);
+            g.scale(1, 1 - 0.78 * k * k);
+            drawBody(g, p.type, Zombie.State.CHASE, 0, 0, p.hpx, p.phase, 0, dir * ease * 0.35,
+                    Math.min(1, 3 * (1 - k)), 9);
+            g.setTransform(old);
             tintFog = 0;
             tintFlash = 0;
 
-            Random r = new Random(p.id * 7919L);
-            for (int i = 0; i < 9; i++) {
-                double ang = r.nextDouble() * Math.PI * 2;
-                double sp = (0.25 + r.nextDouble() * 0.5) * p.hpx;
-                double px = p.sx + Math.cos(ang) * sp * ease;
-                double py = p.fy - p.hpx * 0.55 + Math.sin(ang) * sp * 0.6 * ease + p.hpx * 0.4 * k * k;
-                double rad = Math.max(2, p.hpx * 0.025 * (1 - k * 0.6));
-                g.setColor(new Color(150, 24, 24, (int) (200 * (1 - k))));
-                g.fill(new Ellipse2D.Double(px - rad, py - rad, rad * 2, rad * 2));
-            }
+            drawBlood(g, p.id, p.sx, p.fy - p.hpx * 0.55, p.hpx, k);
+        }
+    }
+
+    /** Máu văng ra từ (x, y). progress đi từ 0 tới 1; cùng seed thì luôn văng cùng một kiểu. */
+    private static void drawBlood(Graphics2D g, int seed, double x, double y, double size, double progress) {
+        Random r = new Random(seed * 7919L);
+        double ease = 1 - (1 - progress) * (1 - progress);
+        g.setColor(new Color(130, 14, 14, (int) (220 * (1 - progress))));
+        for (int i = 0; i < 16; i++) {
+            double angle = r.nextDouble() * Math.PI * 2;
+            double reach = (0.15 + r.nextDouble() * 0.55) * size;
+            double px = x + Math.cos(angle) * reach * ease;
+            double py = y + Math.sin(angle) * reach * 0.6 * ease + size * 0.4 * progress * progress;
+            double radius = Math.max(1.5, size * (0.008 + 0.018 * r.nextDouble()));
+            g.fill(new Ellipse2D.Double(px - radius, py - radius, radius * 2, radius * 2));
         }
     }
 
@@ -1676,12 +1721,13 @@ public class CombatPanel extends JPanel {
 
         // Tay nhún theo bước chân
         double bob = Math.sin(encounter.getPlayerAdvance() * 4.5) * 6 * u;
+        double lift = Math.abs(bob) - swapIn * swapIn * 260 * u;
         if (item == Held.GUN) {
-            drawGun(g, w * 0.60 + bob, h + 14 * u + recoil * 22 * u - Math.abs(bob), u);
+            drawGun(g, w * 0.58 + bob, h - lift, u);
         } else if (item != Held.KNIFE) {
-            drawHeldItem(g, w * 0.60 + bob, h - Math.abs(bob), u);
+            drawHeldItem(g, w * 0.60 + bob, h - lift, u);
         } else if (slash <= 0) {
-            drawKnife(g, w * 0.70 + bob, h * 1.06 - Math.abs(bob), -0.25, u);
+            drawKnife(g, w * 0.68 + bob, h - lift, -0.18, u);
         }
         g.setTransform(old);
 
@@ -1690,7 +1736,7 @@ public class CombatPanel extends JPanel {
             double k = 1 - slash;
             double px = w * 0.84;
             double py = h * 1.02;
-            double ang = 0.9 - k * 2.0;
+            double ang = 0.7 - k * 1.9;
             drawKnife(g, px, py, ang, u);
             g.setTransform(old);
 
@@ -1702,15 +1748,12 @@ public class CombatPanel extends JPanel {
         }
     }
 
-    /** Dao dựng đứng, xoay quanh chuôi. Người gọi tự khôi phục transform. */
+    /** Bàn tay cầm dao, xoay quanh cổ tay. Người gọi tự khôi phục transform. */
     private void drawKnife(Graphics2D g, double x, double y, double angle, double u) {
         g.translate(x, y);
-        g.scale(u, u);
         g.rotate(angle);
-        g.setColor(new Color(40, 34, 30));
-        g.fill(new RoundRectangle2D.Double(-12, -110, 24, 110, 8, 8));
-        g.setPaint(new GradientPaint(-14, 0, new Color(230, 234, 240), 14, 0, new Color(130, 136, 150)));
-        g.fill(poly(-14, -110, 14, -110, 4, -330, -10, -300));
+        g.scale(u * 0.52, u * 0.52);
+        g.drawImage(art.knife, -200, -680, null);
     }
 
     /** Bom, hộp cứu thương hoặc serum đang cầm: ảnh trong balo trên nắm tay. */
@@ -1724,48 +1767,31 @@ public class CombatPanel extends JPanel {
         UiTheme.drawIcon(g, UiTheme.image("inventory/" + item.name() + ".png"), -60, -200, 120);
     }
 
-    private void drawGun(Graphics2D g, double gx, double gy, double u) {
-        g.translate(gx, gy);
+    /**
+     * Hai tay cầm súng, (x, y) là giữa cạnh dưới màn hình của súng. Khi bắn: nòng hất lên, súng lùi về
+     * phía người chơi (to ra), khoá nòng bật ra sau, rồi tất cả trở về chỗ cũ.
+     */
+    private void drawGun(Graphics2D g, double x, double y, double u) {
+        double kick = recoil * recoil;
+        g.translate(x, y);
         g.scale(u, u);
-        // tay áo và bàn tay
-        g.setColor(new Color(36, 40, 48));
-        g.fill(poly(-80, 0, 110, 0, 84, -92, -50, -92));
-        g.setColor(new Color(188, 142, 112));
-        g.fill(new Ellipse2D.Double(-48, -140, 96, 76));
-        // thân súng
-        g.setPaint(new GradientPaint(-40, 0, new Color(70, 74, 84), 44, 0, new Color(24, 26, 32)));
-        g.fill(poly(-34, -104, 40, -104, 24, -270, -4, -270));
-        g.setColor(new Color(130, 136, 150));
-        g.setStroke(new BasicStroke(2f));
-        g.draw(new Line2D.Double(-2, -262, -16, -112));
-        g.setColor(new Color(16, 17, 20));
-        g.fill(poly(2, -270, 18, -270, 15, -290, 5, -290));
-        // ngón tay
-        g.setColor(new Color(172, 128, 100));
-        g.fill(new RoundRectangle2D.Double(-44, -126, 28, 24, 10, 10));
-        g.fill(new RoundRectangle2D.Double(-8, -132, 30, 22, 10, 10));
+        AffineTransform rest = g.getTransform();
 
-        if (muzzle > 0) {
-            double r = 70 * muzzle + 20;
-            g.setPaint(new RadialGradientPaint(11, -290, (float) (r * 2.2), new float[]{0f, 1f},
-                    new Color[]{new Color(255, 220, 140, (int) (170 * muzzle)), new Color(255, 160, 60, 0)}));
-            g.fill(new Ellipse2D.Double(11 - r * 2.2, -290 - r * 2.2, r * 4.4, r * 4.4));
-            Path2D.Double star = new Path2D.Double();
-            for (int i = 0; i < 16; i++) {
-                double ang = i * Math.PI / 8 - Math.PI / 2;
-                double rr = (i % 2 == 0) ? r : r * 0.38;
-                double px = 11 + Math.cos(ang) * rr;
-                double py = -290 + Math.sin(ang) * rr;
-                if (i == 0) {
-                    star.moveTo(px, py);
-                } else {
-                    star.lineTo(px, py);
-                }
-            }
-            star.closePath();
-            g.setColor(new Color(255, 246, 200, (int) (255 * muzzle)));
-            g.fill(star);
-        }
+        g.translate(8 * kick, -20 * kick);
+        g.rotate(GUN_TILT + 0.11 * kick);
+        double size = GUN_SCALE * (1 + 0.14 * kick);
+        g.scale(size, size);
+        boolean slideBack = recoil > 0.6;
+        // Đầu nòng nằm ở đâu trên màn hình sau khi súng nghiêng và giật, để lửa và khói luôn bám đúng chỗ
+        Point2D muzzle = g.getTransform().transform(new Point2D.Double(0, slideBack ? -580 : -555), null);
+        AffineTransform fx = new AffineTransform(rest.getScaleX(), 0, 0, rest.getScaleY(), muzzle.getX(), muzzle.getY());
+        AffineTransform gun = g.getTransform();
+        g.setTransform(fx);
+        muzzleFx.drawShells(g);
+        g.setTransform(gun);
+        g.drawImage(slideBack ? art.gunFired : art.gunReady, -315, -590, null);
+        g.setTransform(fx);
+        muzzleFx.draw(g);
     }
 
     private static Path2D.Double poly(double... c) {
@@ -1857,7 +1883,7 @@ public class CombatPanel extends JPanel {
 
         // --- Gợi ý phím ---
         Color hint = new Color(220, 224, 232, 150);
-        text(g, "SPACE  dùng " + item.label + "     1-5  đổi món     F  chém nhanh", (float) pad, (float) hintY1,
+        text(g, "SPACE  dùng " + item.label + "     1-5  đổi món     F  đổi súng/dao", (float) pad, (float) hintY1,
                 font(12 * u), UiTheme.TEXT);
         text(g, "W / S  tiến, lùi     A / D  xoay     P  tạm dừng", (float) pad, (float) hintY2, font(12 * u), hint);
     }
@@ -2101,7 +2127,7 @@ public class CombatPanel extends JPanel {
     }
 
     private static final class DeathFx {
-        static final double LIFE_MS = 650;
+        static final double LIFE_MS = 900;
         final Placement placement;
         double age;
 
