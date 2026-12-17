@@ -1,3 +1,5 @@
+import combat.CombatTestRunner;
+
 /** Chạy toàn bộ test. Thoát với mã 1 nếu có test fail (dùng được cho CI). */
 public final class AllTests {
 
@@ -43,6 +45,10 @@ public final class AllTests {
         CombatMoveTest.run();
         System.out.println();
         CombatControlsTest.run();
+        System.out.println();
+        TestUtils.check("CombatTestRunner scenarios pass", CombatTestRunner.run());
+        System.out.println();
+        CombatProfileTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);
