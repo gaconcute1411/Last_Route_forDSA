@@ -15,6 +15,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.prefs.Preferences;
 
 /**
  * Âm thanh của game. Một luồng phụ trộn mọi tiếng đang kêu rồi đưa ra loa, nên giao diện không phải chờ.
@@ -42,6 +43,10 @@ final class GameSound {
     static final int RATE = 44100;
     private static final int BLOCK = 441; // 10 ms
     private static final int MAX_VOICES = 24;
+    /** Ở mức này các tiếng to đúng như file gốc; kéo lên nữa thì to hơn. */
+    private static final int DEFAULT_VOLUME = 80;
+    private static final String VOLUME_KEY = "volume";
+    private static final Preferences SAVED = Preferences.userRoot().node("lastroute");
 
     /** Một tiếng đang kêu. */
     private static final class Voice {
@@ -58,6 +63,8 @@ final class GameSound {
     private static final Random RANDOM = new Random();
     private static boolean enabled;
     private static boolean muted;
+    /** Âm lượng chung, từ 0 tới 100. */
+    private static int volume = DEFAULT_VOLUME;
     /** Lớn hơn 0 khi đang cần tiếng thành phố, kể cả lúc file chưa nạp xong. */
     private static double cityVolume;
 
@@ -68,6 +75,7 @@ final class GameSound {
     static synchronized void enable() {
         if (!enabled) {
             enabled = true;
+            volume = Math.max(0, Math.min(100, SAVED.getInt(VOLUME_KEY, DEFAULT_VOLUME)));
             Thread thread = new Thread(GameSound::run, "game-sound");
             thread.setDaemon(true);
             thread.start();
@@ -80,6 +88,19 @@ final class GameSound {
 
     static synchronized void setMuted(boolean value) {
         muted = value;
+    }
+
+    static synchronized int getVolume() {
+        return volume;
+    }
+
+    /** Đổi âm lượng (ngoài 0..100 thì kéo về biên), tự bật tiếng lại và nhớ cho lần mở game sau. */
+    static synchronized void setVolume(int value) {
+        volume = Math.max(0, Math.min(100, value));
+        muted = false;
+        if (enabled) {
+            SAVED.putInt(VOLUME_KEY, volume);
+        }
     }
 
     static void play(Sound sound, double volume) {
@@ -201,9 +222,12 @@ final class GameSound {
                 it.remove();
             }
         }
+        // Bình phương vì tai người nghe độ to không theo đường thẳng
+        double level = (double) volume / DEFAULT_VOLUME;
+        double gain = muted ? 0 : level * level;
         for (int i = 0; i < BLOCK; i++) {
-            putSample(out, 4 * i, left[i]);
-            putSample(out, 4 * i + 2, right[i]);
+            putSample(out, 4 * i, left[i] * gain);
+            putSample(out, 4 * i + 2, right[i] * gain);
         }
     }
 
@@ -227,7 +251,7 @@ final class GameSound {
 
     private static void putSample(byte[] out, int at, double value) {
         // tanh nén nhẹ khi nhiều tiếng chồng nhau, tránh rè loa
-        int sample = muted ? 0 : (int) (Math.tanh(value) * 32767);
+        int sample = (int) (Math.tanh(value) * 32767);
         out[at] = (byte) sample;
         out[at + 1] = (byte) (sample >> 8);
     }

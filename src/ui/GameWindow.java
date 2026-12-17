@@ -66,7 +66,6 @@ public class GameWindow extends JFrame {
     private final CityMapPanel mapPanel = new CityMapPanel(this::onNodeClicked);
     private final InventoryPanel inventoryPanel = new InventoryPanel(this::onUseItem);
     private final StatusPanel statusPanel = new StatusPanel();
-    private final ThemeButton soundButton = new ThemeButton("", null);
     private final JTextArea logArea = new JTextArea(LOG_LINES, 30);
     private final JComboBox<String> supplyBox =
             new JComboBox<>(ItemSpawner.lootLocations().toArray(new String[0]));
@@ -138,17 +137,12 @@ public class GameWindow extends JFrame {
         side.add(buildButtonGrid());
         side.add(Box.createVerticalStrut(4));
         ThemeButton newGame = actionButton("Ván mới", "new_game", "Bắt đầu ván khác", this::onNewGame);
-        soundButton.setToolTipText("Tắt hoặc bật tiếng (phím M trong trận)");
-        soundButton.addActionListener(event -> {
-            GameSound.setMuted(!GameSound.isMuted());
-            refresh();
-        });
         JPanel bottom = new JPanel(new GridLayout(1, 2, 6, 0));
         bottom.setOpaque(false);
         bottom.setAlignmentX(Component.LEFT_ALIGNMENT);
         bottom.setMaximumSize(new Dimension(Integer.MAX_VALUE, BUTTON_HEIGHT));
         bottom.add(newGame);
-        bottom.add(soundButton);
+        bottom.add(new VolumeBar());
         side.add(bottom);
         inventoryPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         side.add(inventoryPanel);
@@ -353,7 +347,6 @@ public class GameWindow extends JFrame {
         }
         inventoryPanel.showItems(state.getInventory().getItems());
         statusPanel.showState(state, routeText(route, supplyStop));
-        soundButton.setText(GameSound.isMuted() ? "Tiếng: tắt" : "Tiếng: bật");
         logArea.setText(lastMessages(state.getMessages()));
     }
 
