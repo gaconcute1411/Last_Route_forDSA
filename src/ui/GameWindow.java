@@ -10,25 +10,30 @@ import graph.RouteResult;
 import item.ItemSpawner;
 import item.ItemType;
 import model.GamePhase;
-import model.Player;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
-import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.plaf.basic.BasicArrowButton;
+import javax.swing.plaf.basic.BasicComboBoxUI;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.GridLayout;
+import java.awt.Rectangle;
 import java.util.List;
 
 /**
@@ -48,19 +53,19 @@ public class GameWindow extends JFrame {
     public static final long DEFAULT_SEED = 42L;
     /** Chờ một chút sau khi trận kết thúc để người chơi kịp thấy kết quả trước khi về bản đồ. */
     private static final int COMBAT_END_DELAY_MS = 1500;
-    private static final int LOG_LINES = 6;
+    private static final int LOG_LINES = 5;
     private static final String DEFAULT_SUPPLY = "Store";
     private static final String MAP_CARD = "map";
     private static final String COMBAT_CARD = "combat";
-    private static final Color SIDE_BACKGROUND = new Color(0x14161D);
-    private static final Color TEXT = new Color(0xF4F0E7);
+    private static final int SIDE_WIDTH = 340;
+    private static final int BUTTON_HEIGHT = 40;
 
     private transient GameEngine engine;
     private final CardLayout cards = new CardLayout();
     private final JPanel root = new JPanel(cards);
     private final CityMapPanel mapPanel = new CityMapPanel(this::onNodeClicked);
     private final InventoryPanel inventoryPanel = new InventoryPanel(this::onUseItem);
-    private final JLabel statusLabel = new JLabel();
+    private final StatusPanel statusPanel = new StatusPanel();
     private final JTextArea logArea = new JTextArea(LOG_LINES, 30);
     private final JComboBox<String> supplyBox =
             new JComboBox<>(ItemSpawner.lootLocations().toArray(new String[0]));
@@ -92,61 +97,112 @@ public class GameWindow extends JFrame {
     // =====================================================================
 
     private JPanel buildMapScreen() {
-        JPanel screen = new JPanel(new BorderLayout());
-        screen.add(mapPanel, BorderLayout.CENTER);
-        screen.add(buildSidePanel(), BorderLayout.EAST);
+        JPanel left = new JPanel(new BorderLayout());
+        left.add(mapPanel, BorderLayout.CENTER);
+        left.add(buildLogPanel(), BorderLayout.SOUTH);
 
+        JPanel screen = new JPanel(new BorderLayout());
+        screen.add(left, BorderLayout.CENTER);
+        screen.add(buildSidePanel(), BorderLayout.EAST);
+        return screen;
+    }
+
+    private JScrollPane buildLogPanel() {
         logArea.setEditable(false);
+        logArea.setFocusable(false);
         logArea.setLineWrap(true);
         logArea.setWrapStyleWord(true);
-        logArea.setBackground(SIDE_BACKGROUND);
-        logArea.setForeground(TEXT);
-        logArea.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-        screen.add(new JScrollPane(logArea), BorderLayout.SOUTH);
-        return screen;
+        logArea.setBackground(UiTheme.PANEL);
+        logArea.setForeground(UiTheme.TEXT);
+        logArea.setFont(UiTheme.font(Font.PLAIN, 14));
+        logArea.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
+        JScrollPane scroll = new JScrollPane(logArea, JScrollPane.VERTICAL_SCROLLBAR_NEVER,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createMatteBorder(2, 0, 0, 0, UiTheme.BORDER));
+        return scroll;
     }
 
     private JPanel buildSidePanel() {
         JPanel side = new JPanel();
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
-        side.setBackground(SIDE_BACKGROUND);
-        side.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        side.setPreferredSize(new Dimension(320, 600));
+        side.setBackground(UiTheme.PANEL);
+        side.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 2, 0, 0, UiTheme.BORDER),
+                BorderFactory.createEmptyBorder(10, 10, 10, 10)));
+        side.setPreferredSize(new Dimension(SIDE_WIDTH, 720));
 
-        statusLabel.setForeground(TEXT);
-        statusLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
-        statusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        side.add(statusLabel);
-
-        side.add(actionButton("Nhặt đồ", () -> engine.pickup()));
-        side.add(actionButton("Cứu người", this::onRescue));
-        side.add(actionButton("Route ít road nhất (BFS)", () -> onPlanRoute(RouteObjective.FEWEST_EDGES)));
-        side.add(actionButton("Route ít zombie nhất (DFS)", () -> onPlanRoute(RouteObjective.LOWEST_ZOMBIES)));
-        side.add(buildSupplyRow());
-        side.add(actionButton("Ván mới", this::onNewGame));
-
+        statusPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        statusPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, statusPanel.getPreferredSize().height));
+        side.add(statusPanel);
+        side.add(buildButtonGrid());
+        side.add(Box.createVerticalStrut(4));
+        ThemeButton newGame = actionButton("Ván mới", "new_game", "Bắt đầu ván khác", this::onNewGame);
+        newGame.setAlignmentX(Component.LEFT_ALIGNMENT);
+        newGame.setMaximumSize(new Dimension(Integer.MAX_VALUE, BUTTON_HEIGHT));
+        side.add(newGame);
         inventoryPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         side.add(inventoryPanel);
         return side;
     }
 
-    // Một hàng: chọn địa điểm có đồ + nút vẽ route ghé qua đó
-    private JPanel buildSupplyRow() {
+    private JPanel buildButtonGrid() {
+        JPanel grid = new JPanel(new GridLayout(0, 2, 6, 4));
+        grid.setOpaque(false);
+        grid.setAlignmentX(Component.LEFT_ALIGNMENT);
+        grid.setMaximumSize(new Dimension(Integer.MAX_VALUE, 3 * BUTTON_HEIGHT + 8));
+        grid.add(actionButton("Nhặt đồ", "pickup", "Nhặt đồ tại nơi đang đứng", () -> engine.pickup()));
+        grid.add(actionButton("Cứu người", "rescue", "Cứu người sống sót tại nơi đang đứng", this::onRescue));
+        grid.add(actionButton("Ít road · BFS", "route_bfs", "Route đi qua ít road nhất (BFS)",
+                () -> onPlanRoute(RouteObjective.FEWEST_EDGES)));
+        grid.add(actionButton("Ít zombie · DFS", "route_dfs", "Route gặp ít zombie nhất (DFS)",
+                () -> onPlanRoute(RouteObjective.LOWEST_ZOMBIES)));
+        styleSupplyBox();
+        grid.add(supplyBox);
+        grid.add(actionButton("Ghé tiếp tế", "supply", "Vẽ route ghé địa điểm đang chọn rồi mới tới mục tiêu",
+                this::onPlanSupplyRoute));
+        return grid;
+    }
+
+    // Ô chọn địa điểm có đồ: đổi màu cho hợp nền tối, hành vi giữ nguyên của Swing
+    private void styleSupplyBox() {
         supplyBox.setSelectedItem(DEFAULT_SUPPLY);
-        JPanel row = new JPanel(new BorderLayout(6, 0));
-        row.setOpaque(false);
-        row.setAlignmentX(Component.LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
-        row.add(supplyBox, BorderLayout.CENTER);
-        row.add(actionButton("Route ghé tiếp tế", this::onPlanSupplyRoute), BorderLayout.EAST);
-        return row;
+        supplyBox.setUI(new BasicComboBoxUI() {
+            // Mặc định Swing tô nền theo màu hệ thống (trắng) nên phải tự tô
+            @Override
+            public void paintCurrentValueBackground(Graphics g, Rectangle bounds, boolean hasFocus) {
+                g.setColor(UiTheme.PANEL_LIGHT);
+                g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+            }
+
+            @Override
+            protected JButton createArrowButton() {
+                return new BasicArrowButton(BasicArrowButton.SOUTH, UiTheme.PANEL_LIGHT,
+                        UiTheme.PANEL_LIGHT, UiTheme.ACCENT, UiTheme.PANEL_LIGHT);
+            }
+        });
+        supplyBox.setFont(UiTheme.font(Font.BOLD, 13));
+        supplyBox.setBackground(UiTheme.PANEL_LIGHT);
+        supplyBox.setForeground(UiTheme.TEXT);
+        supplyBox.setBorder(BorderFactory.createLineBorder(UiTheme.BORDER));
+        supplyBox.setRenderer(new DefaultListCellRenderer() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean focused) {
+                super.getListCellRendererComponent(list, value, index, selected, focused);
+                setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+                setBackground(selected && index >= 0 ? UiTheme.BORDER : UiTheme.PANEL_LIGHT);
+                setForeground(UiTheme.TEXT);
+                return this;
+            }
+        });
     }
 
     // Nút bấm: chạy action rồi vẽ lại toàn bộ
-    private JButton actionButton(String text, Runnable action) {
-        JButton button = new JButton(text);
-        button.setAlignmentX(Component.LEFT_ALIGNMENT);
-        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+    private ThemeButton actionButton(String text, String icon, String tooltip, Runnable action) {
+        ThemeButton button = new ThemeButton(text, UiTheme.image("ui/icon_" + icon + ".png"));
+        button.setToolTipText(tooltip);
         button.addActionListener(event -> {
             action.run();
             refresh();
@@ -286,11 +342,11 @@ public class GameWindow extends JFrame {
             mapPanel.showWarning("THẤT BẠI! Bấm \"Ván mới\" để chơi lại.");
         }
         inventoryPanel.showItems(state.getInventory().getItems());
-        statusLabel.setText(statusHtml(state, route, supplyStop));
+        statusPanel.showState(state, routeText(route, supplyStop));
         logArea.setText(lastMessages(state.getMessages()));
     }
 
-    private static String statusHtml(GameState state, RouteResult route, String supplyStop) {
+    private static String routeText(RouteResult route, String supplyStop) {
         String routeText = "chưa có";
         if (route != null && route.isReachable()) {
             routeText = route.getHops() + " road, ~" + route.getEstimatedZombies() + " zombie";
@@ -298,27 +354,17 @@ public class GameWindow extends JFrame {
             routeText = "không có đường!";
         }
         if (supplyStop != null) {
-            routeText += " (ghé " + supplyStop + ")";
+            routeText += " · ghé " + supplyStop;
         }
-        String survivorText = "đang chờ ở " + state.getSurvivor().getLocation();
-        if (state.getSurvivor().isRescued()) {
-            survivorText = "đi cùng bạn";
-        }
-        return "<html><b>Phase:</b> " + state.getPhase()
-                + "<br><b>Vị trí:</b> " + state.getPlayer().getLocation()
-                + "<br><b>Máu:</b> " + state.getPlayer().getHp() + "/" + Player.MAX_HP
-                + "<br><b>" + state.getSurvivor().getName() + ":</b> " + state.getSurvivor().getHp()
-                + " máu, " + survivorText
-                + "<br><b>Mục tiêu:</b> " + state.getObjective()
-                + "<br><b>Route gợi ý:</b> " + routeText
-                + "<br><i>Bấm vào địa điểm kề để di chuyển.</i><br><br></html>";
+        return routeText;
     }
 
     private static String lastMessages(List<String> messages) {
         StringBuilder text = new StringBuilder();
         int start = Math.max(0, messages.size() - LOG_LINES);
         for (int i = start; i < messages.size(); i++) {
-            text.append(messages.get(i)).append('\n');
+            boolean newest = i == messages.size() - 1;
+            text.append(newest ? "> " : "   ").append(messages.get(i)).append('\n');
         }
         return text.toString();
     }

@@ -14,7 +14,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
@@ -37,18 +36,14 @@ public class InventoryPanel extends JPanel {
         void onUseRequested(ItemType type);
     }
 
-    private static final Color BACKGROUND = new Color(0x14161D);
-    private static final Color ROW = new Color(0x252832);
-    private static final Color TEXT = new Color(0xF4F0E7);
-    private static final Color ACCENT = new Color(0xFFCE76);
-    private static final Font FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 15);
+    private static final int ROW_HEIGHT = 38;
+    private static final Font FONT = UiTheme.font(Font.PLAIN, 15);
     private static final EnumMap<ItemType, ImageIcon> ICONS = loadIcons();
-    private static final ImageIcon BACKPACK = loadIcon("BACKPACK");
 
     private final UseListener useListener;
-    private final JPanel rows = new JPanel(new GridLayout(0, 1, 0, 6));
-    private final JButton byType = button("Xếp theo loại");
-    private final JButton byQuantity = button("Xếp theo số lượng");
+    private final JPanel rows = new JPanel(new GridLayout(0, 1, 0, 4));
+    private final ThemeButton byType = button("Xếp theo loại");
+    private final ThemeButton byQuantity = button("Xếp theo số lượng");
     private List<Item> items = List.of();
     private SortOrder order = SortOrder.BY_TYPE;
 
@@ -62,9 +57,9 @@ public class InventoryPanel extends JPanel {
         this.useListener = useListener;
 
         setLayout(new BorderLayout(0, 8));
-        setBackground(BACKGROUND);
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        setPreferredSize(new Dimension(380, 360));
+        setBackground(UiTheme.PANEL);
+        setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        setPreferredSize(new Dimension(380, 310));
 
         rows.setOpaque(false);
         JPanel top = new JPanel(new BorderLayout()); // giữ các dòng ở phía trên, không bị kéo giãn
@@ -105,14 +100,9 @@ public class InventoryPanel extends JPanel {
         return icon;
     }
 
-    private static JButton button(String text) {
-        JButton button = new JButton(text);
-        button.setFont(FONT.deriveFont(Font.BOLD, 13f));
-        button.setBorder(BorderFactory.createEmptyBorder(4, 12, 4, 12));
-        button.setContentAreaFilled(false);
-        button.setOpaque(true);
-        button.setForeground(ACCENT);
-        button.setBackground(new Color(0x39343A));
+    private static ThemeButton button(String text) {
+        ThemeButton button = new ThemeButton(text, null);
+        button.setFont(UiTheme.font(Font.BOLD, 12));
         return button;
     }
 
@@ -123,8 +113,6 @@ public class InventoryPanel extends JPanel {
     }
 
     private JPanel createSortBar() {
-        byType.setIcon(BACKPACK);
-        byType.setIconTextGap(8);
         byType.addActionListener(event -> changeOrder(SortOrder.BY_TYPE));
         byQuantity.addActionListener(event -> changeOrder(SortOrder.BY_QUANTITY));
 
@@ -143,8 +131,8 @@ public class InventoryPanel extends JPanel {
 
     /** Vẽ lại toàn bộ các dòng theo thứ tự đang chọn. */
     private void refresh() {
-        highlight(byType, order == SortOrder.BY_TYPE);
-        highlight(byQuantity, order == SortOrder.BY_QUANTITY);
+        byType.setHighlighted(order == SortOrder.BY_TYPE);
+        byQuantity.setHighlighted(order == SortOrder.BY_QUANTITY);
         rows.removeAll();
         if (items.isEmpty()) {
             rows.add(createLabel("Balo trống"));
@@ -156,18 +144,14 @@ public class InventoryPanel extends JPanel {
         rows.repaint();
     }
 
-    private static void highlight(JButton button, boolean selected) {
-        button.setBackground(selected ? new Color(0x4A3B2D) : ROW);
-        button.setForeground(selected ? ACCENT : TEXT);
-        button.setBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, selected ? ACCENT : ROW));
-    }
-
     private JPanel createRow(Item item) {
         ItemType type = item.getType();
         JPanel row = new JPanel(new BorderLayout());
-        row.setBackground(ROW);
-        row.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
-        row.setPreferredSize(new Dimension(0, 40));
+        row.setBackground(UiTheme.PANEL_LIGHT);
+        row.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 3, 0, 0, type.isWeapon() ? UiTheme.GOLD : UiTheme.ACCENT),
+                BorderFactory.createEmptyBorder(3, 10, 3, 5)));
+        row.setPreferredSize(new Dimension(0, ROW_HEIGHT));
         JLabel label = createLabel(displayName(type) + "   " + item.getQuantity() + "/" + type.getMaxStack());
         label.setIcon(ICONS.get(type));
         label.setIconTextGap(12);
@@ -175,6 +159,7 @@ public class InventoryPanel extends JPanel {
 
         if (!type.isWeapon()) { // vũ khí không bị tiêu hao nên không có nút "Dùng"
             JButton useButton = button("Dùng");
+            useButton.setPreferredSize(new Dimension(78, 30));
             useButton.addActionListener(event -> useListener.onUseRequested(type));
             row.add(useButton, BorderLayout.EAST);
         }
@@ -183,7 +168,7 @@ public class InventoryPanel extends JPanel {
 
     private static JLabel createLabel(String text) {
         JLabel label = new JLabel(text);
-        label.setForeground(TEXT);
+        label.setForeground(UiTheme.TEXT);
         label.setFont(FONT);
         return label;
     }
