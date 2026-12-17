@@ -66,7 +66,7 @@ import java.util.Set;
  * nằm dưới dấu + ({@link CombatEngine#setAim}); bắn trúng hay không vẫn do engine quyết định.
  *
  * <p>Phím: W/S tiến/lùi, A/D xoay (nhả ra thì giữ nguyên hướng), 1-5 chọn món, Space dùng món đang cầm,
- * F đổi qua lại giữa súng và dao, P tạm dừng. B/H/E vẫn dùng ngay bom/hồi máu/serum.
+ * F đổi qua lại giữa súng và dao, P tạm dừng, M tắt/bật tiếng. B/H/E vẫn dùng ngay bom/hồi máu/serum.
  */
 @SuppressWarnings({"serial", "this-escape"})
 public class CombatPanel extends JPanel {
@@ -145,8 +145,10 @@ public class CombatPanel extends JPanel {
     private double shakeX;
     private double shakeY;
     private final MuzzleFx muzzleFx = new MuzzleFx();
+    private final CombatSounds sounds = new CombatSounds();
     private double recoil;
     private double slash;
+    private double emptyClickMs;
     /** 1 khi vừa đổi món, giảm về 0 trong lúc tay đưa món mới lên. */
     private double swapIn;
     private double bombFlash;
@@ -255,12 +257,14 @@ public class CombatPanel extends JPanel {
     public void addNotify() {
         super.addNotify();
         start();
+        sounds.startCity();
         SwingUtilities.invokeLater(this::requestFocusInWindow);
     }
 
     @Override
     public void removeNotify() {
         stop();
+        sounds.stopCity();
         releaseAllKeys();
         super.removeNotify();
     }
@@ -292,6 +296,7 @@ public class CombatPanel extends JPanel {
             animMs += FRAME_MS;
             turn();
             explainMoveLimit();
+            sounds.update(FRAME_MS, snapshot.getActiveZombies(), yaw, zombie -> bearing(zombie, animMs / 1000.0));
         }
         if (!paused) {
             decayEffects();
@@ -357,6 +362,7 @@ public class CombatPanel extends JPanel {
     private void decayEffects() {
         muzzleFx.update(FRAME_MS);
         recoil = Math.max(0, recoil - FRAME_MS / 300.0);
+        emptyClickMs -= FRAME_MS;
         swapIn = Math.max(0, swapIn - FRAME_MS / 200.0);
         slash = Math.max(0, slash - FRAME_MS / 260.0);
         bombFlash = Math.max(0, bombFlash - FRAME_MS / 550.0);
@@ -394,6 +400,8 @@ public class CombatPanel extends JPanel {
         if (hp < lastPlayerHp) {
             hurt = 1;
             shake = Math.max(shake, 0.5);
+            Zombie biter = engine.findNearestZombie(encounter);
+            sounds.bite(biter, biter == null ? 0 : bearing(biter, animMs / 1000.0) - yaw);
         }
         lastPlayerHp = hp;
 
@@ -403,6 +411,7 @@ public class CombatPanel extends JPanel {
             Integer prev = lastHp.put(z.getId(), z.getCurrentHp());
             if (prev != null && z.getCurrentHp() < prev) {
                 hitFlash.put(z.getId(), 1.0);
+                sounds.zombieHurt(z, bearing(z, animMs / 1000.0) - yaw);
                 addFloatingText(lastPlacement.get(z.getId()), "-" + (prev - z.getCurrentHp()), UiTheme.GOLD);
             }
         }
@@ -411,6 +420,7 @@ public class CombatPanel extends JPanel {
             Map.Entry<Integer, Placement> en = it.next();
             if (!seen.contains(en.getKey())) {
                 deaths.add(new DeathFx(en.getValue()));
+                sounds.zombieDies();
                 addFloatingText(en.getValue(), "HẠ GỤC", UiTheme.ACCENT);
                 it.remove();
             }
@@ -434,6 +444,10 @@ public class CombatPanel extends JPanel {
         }
         if (action == CombatAction.SHOOT && snapshot.getAmmoCount() == 0) {
             showNotice("HẾT ĐẠN · bấm F để cầm dao");
+            if (emptyClickMs <= 0) { // giữ Space thì chỉ lách cách thưa thớt
+                sounds.emptyGun();
+                emptyClickMs = 400;
+            }
         } else if (action == CombatAction.SHOOT) {
             showNotice("CHƯA TRÚNG AI · xoay A/D để đưa dấu + vào zombie");
         } else if (action == CombatAction.KNIFE) {
@@ -470,12 +484,14 @@ public class CombatPanel extends JPanel {
 
         if (snapshot.getAmmoCount() < ammoBefore) {
             muzzleFx.fire();
+            sounds.shoot();
             recoil = 1;
             shake = Math.max(shake, 0.3);
         }
         if (encounter.getBombCount() < bombsBefore) {
             bombFlash = 1;
             shake = 1;
+            sounds.explode();
         }
         if (encounter.getMedkitCount() < medkitsBefore) {
             healFlash = 1;
@@ -485,6 +501,7 @@ public class CombatPanel extends JPanel {
         }
         if (action == CombatAction.KNIFE && knifeReady && encounter.getKnifeCooldownMs() > 0) {
             slash = 1;
+            sounds.slash();
         } else if (action == CombatAction.KNIFE) {
             explainMiss(action, knifeReady);
         } else if (action == CombatAction.SHOOT && snapshot.getAmmoCount() == ammoBefore) {
@@ -504,6 +521,7 @@ public class CombatPanel extends JPanel {
     private void select(Held next) {
         if (next != item) {
             swapIn = 1;
+            sounds.swapWeapon();
             slash = 0;
         }
         item = next;
@@ -607,6 +625,12 @@ public class CombatPanel extends JPanel {
                 case KeyEvent.VK_E:
                     if (!repeat) {
                         perform(CombatAction.USE_SERUM);
+                    }
+                    break;
+                case KeyEvent.VK_M:
+                    if (!repeat) {
+                        GameSound.setMuted(!GameSound.isMuted());
+                        showNotice(GameSound.isMuted() ? "ĐÃ TẮT TIẾNG" : "ĐÃ BẬT TIẾNG");
                     }
                     break;
                 case KeyEvent.VK_P:
@@ -1885,7 +1909,7 @@ public class CombatPanel extends JPanel {
         Color hint = new Color(220, 224, 232, 150);
         text(g, "SPACE  dùng " + item.label + "     1-5  đổi món     F  đổi súng/dao", (float) pad, (float) hintY1,
                 font(12 * u), UiTheme.TEXT);
-        text(g, "W / S  tiến, lùi     A / D  xoay     P  tạm dừng", (float) pad, (float) hintY2, font(12 * u), hint);
+        text(g, "W / S  tiến, lùi     A / D  xoay     P  tạm dừng     M  tắt tiếng", (float) pad, (float) hintY2, font(12 * u), hint);
     }
 
     private static Color noiseColor(int noise) {
@@ -2142,6 +2166,7 @@ public class CombatPanel extends JPanel {
 
     /** Mở cửa sổ mẫu để chạy thử giao diện mà chưa cần GameEngine: 8 zombie, stage 2, 20 đạn... */
     public static void main(String[] args) {
+        GameSound.enable();
         SwingUtilities.invokeLater(() -> {
             EncounterRequest request = new EncounterRequest(8, 2, 42L, 100, 20, 2, 2, 1);
             CombatPanel panel = new CombatPanel(new CombatEngine(), request);

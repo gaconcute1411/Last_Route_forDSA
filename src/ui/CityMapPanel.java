@@ -119,6 +119,7 @@ public class CityMapPanel extends JPanel {
     private void handleClick(int x, int y) {
         String name = nodeAt(x, y);
         if (name != null) {
+            GameSound.play(GameSound.Sound.CLICK, 0.8);
             clickListener.onNodeClicked(name);
         }
     }

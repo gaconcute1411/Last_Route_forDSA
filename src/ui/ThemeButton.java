@@ -28,6 +28,7 @@ class ThemeButton extends JButton {
 
     private final transient BufferedImage picture;
     private boolean highlighted;
+    private boolean wasPressed;
 
     /**
      * @param text    chữ trên nút
@@ -46,6 +47,16 @@ class ThemeButton extends JButton {
         setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
         setPreferredSize(new Dimension(140, 40));
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        getModel().addChangeListener(event -> clickWhenPressed());
+    }
+
+    // Kêu ngay lúc nút lún xuống, giống nút bấm thật, không đợi tới khi nhả chuột
+    private void clickWhenPressed() {
+        boolean pressed = getModel().isPressed();
+        if (pressed && !wasPressed) {
+            GameSound.play(GameSound.Sound.CLICK, 0.8);
+        }
+        wasPressed = pressed;
     }
 
     /** Giữ nút sáng để báo lựa chọn hiện tại (ví dụ cách sắp xếp đang dùng). */
