@@ -54,6 +54,14 @@ public class CombatEncounter {
     private long knifeCooldownMs;
     private long bombCooldownMs;
 
+    // --- Di chuyển: hướng đang bước (1 tiến, -1 lùi, 0 đứng yên) và số mét đã tiến so với chỗ xuất phát ---
+    private int moveDirection;
+    private double playerAdvance;
+
+    // --- Ngắm bắn: false = súng tự chọn con gần nhất; true = chỉ bắn trúng con có id dưới tâm ngắm ---
+    private boolean manualAim;
+    private int aimedZombieId;
+
     public CombatEncounter() {
         this.activeZombies = new ArrayList<>();
         this.spawnQueue = new ArrayDeque<>();
@@ -268,6 +276,38 @@ public class CombatEncounter {
 
     public void setBombCooldownMs(long bombCooldownMs) {
         this.bombCooldownMs = Math.max(0L, bombCooldownMs);
+    }
+
+    public int getMoveDirection() {
+        return moveDirection;
+    }
+
+    public void setMoveDirection(int moveDirection) {
+        this.moveDirection = Integer.signum(moveDirection);
+    }
+
+    public double getPlayerAdvance() {
+        return playerAdvance;
+    }
+
+    public void setPlayerAdvance(double playerAdvance) {
+        this.playerAdvance = Math.max(0.0, playerAdvance);
+    }
+
+    public boolean isManualAim() {
+        return manualAim;
+    }
+
+    public void setManualAim(boolean manualAim) {
+        this.manualAim = manualAim;
+    }
+
+    public int getAimedZombieId() {
+        return aimedZombieId;
+    }
+
+    public void setAimedZombieId(int aimedZombieId) {
+        this.aimedZombieId = aimedZombieId;
     }
 
     /** Serum có đang phát huy tác dụng không. */
