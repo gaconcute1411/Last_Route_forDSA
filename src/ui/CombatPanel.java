@@ -66,7 +66,7 @@ import java.util.Set;
  * nằm dưới dấu + ({@link CombatEngine#setAim}); bắn trúng hay không vẫn do engine quyết định.
  *
  * <p>Phím: W/S tiến/lùi, A/D xoay (nhả ra thì giữ nguyên hướng), 1-5 chọn món, Space dùng món đang cầm,
- * F đổi qua lại giữa súng và dao, P tạm dừng, M tắt/bật tiếng. B/H/E vẫn dùng ngay bom/hồi máu/serum.
+ * F đổi qua lại giữa súng và dao, P tạm dừng, M tắt/bật tiếng, - và + chỉnh âm lượng. B/H/E vẫn dùng ngay bom/hồi máu/serum.
  */
 @SuppressWarnings({"serial", "this-escape"})
 public class CombatPanel extends JPanel {
@@ -91,6 +91,7 @@ public class CombatPanel extends JPanel {
     private static final double ZOMBIE_UNIT_M = 1.8;
     private static final double NEAR = 0.6;
     private static final double MAX_YAW = 0.5;
+    private static final int VOLUME_STEP = 10;
     /** Tốc độ xoay khi giữ phím (radian/giây). Tăng dần từ 0 nên chạm nhẹ phím là nhích từng chút. */
     private static final double TURN_SPEED = 0.9;
     /** Nửa bề ngang thân zombie so với chiều cao: tâm ngắm lệch trong khoảng này vẫn trúng. */
@@ -459,6 +460,12 @@ public class CombatPanel extends JPanel {
         }
     }
 
+    private void changeVolume(int step) {
+        GameSound.setVolume(GameSound.getVolume() + step);
+        showNotice("ÂM LƯỢNG " + GameSound.getVolume() + "%");
+        repaint();
+    }
+
     private void showNotice(String text) {
         notice = text;
         noticeLife = 1;
@@ -626,6 +633,15 @@ public class CombatPanel extends JPanel {
                     if (!repeat) {
                         perform(CombatAction.USE_SERUM);
                     }
+                    break;
+                case KeyEvent.VK_MINUS:
+                case KeyEvent.VK_SUBTRACT:
+                    changeVolume(-VOLUME_STEP);
+                    break;
+                case KeyEvent.VK_EQUALS: // phím + không cần giữ Shift
+                case KeyEvent.VK_PLUS:
+                case KeyEvent.VK_ADD:
+                    changeVolume(VOLUME_STEP);
                     break;
                 case KeyEvent.VK_M:
                     if (!repeat) {
@@ -1909,7 +1925,7 @@ public class CombatPanel extends JPanel {
         Color hint = new Color(220, 224, 232, 150);
         text(g, "SPACE  dùng " + item.label + "     1-5  đổi món     F  đổi súng/dao", (float) pad, (float) hintY1,
                 font(12 * u), UiTheme.TEXT);
-        text(g, "W / S  tiến, lùi     A / D  xoay     P  tạm dừng     M  tắt tiếng", (float) pad, (float) hintY2, font(12 * u), hint);
+        text(g, "W / S  tiến, lùi     A / D  xoay     P  tạm dừng     - / + / M  âm lượng", (float) pad, (float) hintY2, font(12 * u), hint);
     }
 
     private static Color noiseColor(int noise) {
