@@ -26,12 +26,12 @@ Thư mục `out/` là output, xóa được.
 
 `Hospital → (Store: nhặt đồ) → School: cứu Mai → bị phục kích → Stadium (Safe Zone)`
 
-- Bấm vào một địa điểm **kề** trên bản đồ để đi. Road có zombie (số `Z` trên đường) sẽ mở màn combat;
+- Bấm vào một địa điểm **kề** trên bản đồ để đi. Road có zombie (số cạnh đầu zombie trên đường) sẽ mở màn combat;
   thắng thì tới nơi và road được dọn sạch.
 - Màu road: xanh SAFE, cam DANGEROUS, đỏ INFESTED, xám gạch chéo BLOCKED (không đi được).
-- Ô vàng cạnh địa điểm: còn đồ chưa nhặt. Viền vàng: mục tiêu hiện tại. Dải xanh: route gợi ý
+- Thùng tiếp tế cạnh địa điểm: còn đồ chưa nhặt. Viền vàng: mục tiêu hiện tại. Nét trắng đang chạy: route gợi ý
   (nút BFS = ít road nhất, DFS = ít zombie nhất).
-- Muốn ghé lấy đồ trước: chọn địa điểm rồi bấm **Route ghé tiếp tế**. Nhặt đồ xong, route tự quay về mục tiêu chính.
+- Muốn ghé lấy đồ trước: chọn địa điểm rồi bấm **Ghé tiếp tế**. Nhặt đồ xong, route tự quay về mục tiêu chính.
 - Combat: A/D xoay, Space bắn, F dao, B bom, H hồi máu, E serum, P tạm dừng.
 - Thắng khi bạn và Mai cùng còn sống tới Stadium.
 
