@@ -32,7 +32,11 @@ Thư mục `out/` là output, xóa được.
 - Thùng tiếp tế cạnh địa điểm: còn đồ chưa nhặt. Viền vàng: mục tiêu hiện tại. Nét trắng đang chạy: route gợi ý
   (nút BFS = ít road nhất, DFS = ít zombie nhất).
 - Muốn ghé lấy đồ trước: chọn địa điểm rồi bấm **Ghé tiếp tế**. Nhặt đồ xong, route tự quay về mục tiêu chính.
-- Combat: A/D xoay, Space bắn, F dao, B bom, H hồi máu, E serum, P tạm dừng.
+- Combat: W/S tiến/lùi (tối đa 8 m, lùi về tới chỗ xuất phát), A/D xoay (nhả phím thì giữ nguyên hướng).
+  Phím 1-5 chọn súng, dao, bom, hộp cứu thương, serum; **Space** dùng món đang cầm. F chém nhanh, P tạm dừng
+  (B/H/E vẫn dùng ngay bom/hồi máu/serum).
+  Súng trúng con nằm dưới dấu + (dấu + chuyển xanh); bắn trượt không tốn đạn. Dao với tới 2,5 m:
+  ưu tiên con dưới dấu +, không có thì chém con gần nhất.
 - Thắng khi bạn và Mai cùng còn sống tới Stadium.
 
 ## Cấu trúc
