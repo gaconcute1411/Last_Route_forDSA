@@ -36,6 +36,12 @@ public final class AllTests {
         MissionTest.run();
         System.out.println();
         GameWindowTest.run();
+        System.out.println();
+        CombatTargetTest.run();
+        System.out.println();
+        CombatMoveTest.run();
+        System.out.println();
+        CombatControlsTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);
