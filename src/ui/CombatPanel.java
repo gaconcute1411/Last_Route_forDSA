@@ -50,6 +50,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Random;
 import java.util.Set;
 
@@ -98,6 +99,8 @@ public class CombatPanel extends JPanel {
     private static final double BODY_HALF = 0.26;
     /** Zombie ở xa rất nhỏ, nên luôn cho lệch tối thiểu chừng này (radian). */
     private static final double MIN_AIM = 0.02;
+    /** Số zombie gần nhất hiện trên HUD. */
+    private static final int NEAREST_LIST_SIZE = 3;
 
     // ===================== Bố cục đường phố =====================
     private static final double ROAD_HALF = 3.4;
@@ -718,6 +721,7 @@ public class CombatPanel extends JPanel {
             drawWeapon(g, w, h);
             drawHud(g, w, h);
             drawAimHud(g, w, h);
+            drawZombieLists(g, w, h);
             boolean onTarget = aimed != null && aimed.getId() == encounter.getAimedZombieId();
             CombatAimHud.drawCrosshair(g, cx, horizon, u, onTarget, recoil);
             drawFloatingTexts(g, h);
@@ -1360,6 +1364,68 @@ public class CombatPanel extends JPanel {
         double boxHeight = 86 * u;
         CombatAimHud.drawWeapons(g, w - pad - boxWidth, h - pad - boxHeight, boxWidth, boxHeight, u,
                 engine, encounter);
+    }
+
+    /**
+     * Hai danh sách ở cột phải, dưới radar: 3 con gần nhất và các con sắp ra (xem trước hàng đợi).
+     * Chỉ đọc từ snapshot (toàn bản sao), không đụng tới encounter.
+     */
+    private void drawZombieLists(Graphics2D g, int w, int h) {
+        double u = h / 600.0;
+        double pad = 18 * u;
+        double bw = 188 * u;
+        double x = w - pad - bw;
+        double y = pad + (84 + 132 + 14) * u; // ngay dưới radar
+
+        List<Zombie> nearest = nearestZombies(snapshot.getActiveZombies(), NEAREST_LIST_SIZE);
+        y = drawZombieList(g, x, y, bw, u, "GẦN NHẤT", nearest, false);
+        drawZombieList(g, x, y + 6 * u, bw, u, "SẮP RA", snapshot.getUpcomingZombies(), true);
+    }
+
+    /** Vẽ một danh sách, trả về toạ độ y của mép dưới khung. */
+    private double drawZombieList(Graphics2D g, double x, double y, double bw, double u,
+                                  String title, List<Zombie> rows, boolean spawnDistance) {
+        double rowH = 18 * u;
+        double bh = rowH * (1 + Math.max(1, rows.size())) + 8 * u;
+        UiTheme.drawFrame(g, x, y, bw, bh, UiTheme.PANEL_GLASS, UiTheme.BORDER);
+        text(g, title, (float) (x + 10 * u), (float) (y + rowH), font(11 * u), UiTheme.TEXT_DIM);
+
+        double ry = y + rowH * 2;
+        if (rows.isEmpty()) {
+            text(g, "—", (float) (x + 10 * u), (float) ry, font(12 * u), UiTheme.TEXT_DIM);
+            return y + bh;
+        }
+        Font f = font(12 * u);
+        for (Zombie z : rows) {
+            String left = "#" + z.getId() + " " + z.getType().name();
+            String right = (spawnDistance ? "~" : "") + CombatAimHud.meters(z.getDistanceToPlayer());
+            text(g, left, (float) (x + 10 * u), (float) ry, f, typeColor(z.getType()));
+            g.setFont(f);
+            float rx = (float) (x + bw - 10 * u - g.getFontMetrics().stringWidth(right));
+            boolean inKnife = !spawnDistance && z.getDistanceToPlayer() <= engine.getKnifeRange();
+            text(g, right, rx, (float) ry, f, inKnife ? UiTheme.ACCENT : UiTheme.TEXT);
+            ry += rowH;
+        }
+        return y + bh;
+    }
+
+    /**
+     * Lấy tối đa limit zombie sống gần nhất bằng PriorityQueue (min-heap theo khoảng cách,
+     * hòa thì theo id). source là bản sao từ snapshot nên poll ở đây không ảnh hưởng trận.
+     */
+    private static List<Zombie> nearestZombies(List<Zombie> source, int limit) {
+        PriorityQueue<Zombie> heap = new PriorityQueue<>(
+                Comparator.comparingDouble(Zombie::getDistanceToPlayer).thenComparingInt(Zombie::getId));
+        for (Zombie zombie : source) {
+            if (!zombie.isDead()) {
+                heap.offer(zombie);
+            }
+        }
+        List<Zombie> result = new ArrayList<>(limit);
+        while (result.size() < limit && !heap.isEmpty()) {
+            result.add(heap.poll());
+        }
+        return result;
     }
 
     private void drawNotice(Graphics2D g, int w, int h) {
