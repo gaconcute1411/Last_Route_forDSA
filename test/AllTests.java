@@ -24,6 +24,7 @@ public final class AllTests {
         InventoryPanelTest.run();
         System.out.println();
         SpriteTest.run();
+        SoundTest.run();
         System.out.println();
         GraphTest.run();
         System.out.println();
