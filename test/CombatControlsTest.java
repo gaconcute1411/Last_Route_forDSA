@@ -1,11 +1,14 @@
 import combat.CombatEncounter;
 import combat.CombatEngine;
 import combat.EncounterRequest;
+import model.Zombie;
+import model.ZombieType;
 import ui.CombatPanel;
 
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.lang.reflect.Method;
+import java.util.List;
 
 /** Test phím trong màn combat: A/D giữ nguyên hướng nhìn, Space dùng món đang cầm. */
 public final class CombatControlsTest {
@@ -39,6 +42,39 @@ public final class CombatControlsTest {
         TestUtils.checkEquals("the gun is not fired", 20, encounter.getAmmoCount());
         press(panel, KeyEvent.VK_SPACE);
         TestUtils.checkEquals("holding Space does not waste a second medkit", 1, encounter.getMedkitCount());
+        checkSwitchKey();
+    }
+
+    /** F chỉ đổi món: dao đang trong tầm mà bấm F thì zombie vẫn đủ máu, Space mới chém. */
+    private static void checkSwitchKey() {
+        CombatPanel panel = newPanel();
+        CombatEncounter encounter = panel.getEncounter();
+        encounter.setActiveZombies(List.of(new Zombie(1, ZombieType.WALKER, 2.0)));
+        Zombie zombie = encounter.getActiveZombies().get(0);
+        press(panel, KeyEvent.VK_F);
+        TestUtils.checkEquals("F alone does not attack", 100, zombie.getCurrentHp());
+        press(panel, KeyEvent.VK_SPACE);
+        TestUtils.checkEquals("Space attacks with the knife", 50, zombie.getCurrentHp());
+        TestUtils.checkEquals("the knife uses no ammo", 20, encounter.getAmmoCount());
+
+        CombatPanel twice = newPanel();
+        press(twice, KeyEvent.VK_2);
+        press(twice, KeyEvent.VK_F);
+        turnToTarget(twice);
+        press(twice, KeyEvent.VK_SPACE);
+        TestUtils.checkEquals("F again goes back to the gun", 19, twice.getEncounter().getAmmoCount());
+    }
+
+    // Xoay phải rồi trái tới khi có zombie dưới dấu +
+    private static void turnToTarget(CombatPanel panel) {
+        press(panel, KeyEvent.VK_D);
+        for (int i = 0; i < 200 && noTarget(panel); i++) {
+            frames(panel, 1);
+        }
+    }
+
+    private static boolean noTarget(CombatPanel panel) {
+        return panel.getEngine().findShootTarget(panel.getEncounter()) == null;
     }
 
     private static CombatPanel newPanel() {

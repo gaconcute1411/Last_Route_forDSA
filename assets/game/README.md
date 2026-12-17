@@ -14,7 +14,7 @@ Bản PNG đã có sẵn. Giữ hai file LICENSE trong inventory khi bàn giao.
 
 Mở `play-combat.bat` ở gốc dự án để biên dịch và chạy Combat Demo. Nếu đã build, chạy `java -cp out ui.CombatPanel` từ thư mục gốc. Main vẫn là demo console tìm đường.
 
-CombatPanel sử dụng WALKER, RUNNER, TANK và 17 PNG trong street. CombatArt đọc từ classpath hoặc thư mục hiện hành lúc tạo panel. Khi thiếu ảnh nhân vật hoặc nhà, panel dùng hình vẽ dự phòng. Khởi động lại sau khi thay PNG.
+CombatPanel sử dụng `zombies/WALKER`, `RUNNER`, `TANK`, ba ảnh tay cầm vũ khí trong `weapons` và 17 PNG trong street. CombatArt đọc từ classpath hoặc thư mục hiện hành lúc tạo panel. Khi thiếu ảnh nhân vật hoặc nhà, panel dùng hình vẽ dự phòng. Khởi động lại sau khi thay PNG.
 
 Mặt tiền, xe và đạo cụ được xuất sẵn từ các model. Nguồn CC0 gồm [KayKit City Builder Bits](https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits) và [Quaternius](https://quaternius.com/packs/zombieapocalypsekit.html). Vết nứt mặt đường dùng biên rút gọn từ Street_Straight_Crack1.
 
@@ -27,6 +27,12 @@ Các biểu tượng bản đồ, PLAYER và SURVIVOR vẫn dành cho màn hình
 ### Bản đồ
 
 Mỗi node lấy đúng tên từ SampleMaps, ví dụ `locations/SafeZone.png`. Ảnh vuông 128 px lấy từ góc 3/4 của 13 khối OBJ nội bộ. Đặt tâm ảnh lên tọa độ node. Thử cạnh 32 hoặc 48 px. Vẽ tuyến ở phía sau và tên node ở phía trước.
+
+### Zombie trong combat
+
+Mỗi file `zombies/<LOẠI>.png` rộng 1536 px, cao 1344 px. Lưới 4 cột × 3 hàng, mỗi ô 384 × 448 px, bàn chân ở (192, 436), người đứng cao 370 px. Khung 0-7 là bước đi, 8-11 là tấn công: giơ tay, chồm tới, vung xuống, thu tay. `CombatArt.frameFor` chọn khung theo trạng thái và hồi chiêu cắn. Ảnh tạo bằng Gemini.
+
+Ba sheet WALKER, RUNNER, TANK trong `characters` là bản cũ, combat không còn dùng.
 
 ### Nhân vật
 

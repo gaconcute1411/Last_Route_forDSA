@@ -114,7 +114,7 @@ final class CombatAimHud {
         } else if (nearest != null) {
             knifeText = "còn xa " + meters(nearest.getDistanceToPlayer() - engine.getKnifeRange());
         }
-        drawWeaponLine(g, x, y + 48 * u, w, u, "2 / F  DAO", knifeText, knifeTarget != null,
+        drawWeaponLine(g, x, y + 48 * u, w, u, "2  DAO", knifeText, knifeTarget != null,
                 encounter.getKnifeCooldownMs() <= 0);
         String moveText = String.format(Locale.ROOT, "đã tiến %.1f / %.0f m",
                 encounter.getPlayerAdvance(), engine.getMaxAdvance());
@@ -135,14 +135,15 @@ final class CombatAimHud {
     }
 
     /** Dấu + ở tâm ngắm. Xám: đánh bây giờ không trúng ai; có màu kèm chấm giữa: sẽ trúng. */
-    static void drawCrosshair(Graphics2D g, double x, double y, double u, boolean hits) {
+    static void drawCrosshair(Graphics2D g, double x, double y, double u, boolean hits, double recoil) {
+        double gap = 5 + 9 * recoil; // súng giật thì dấu + nở ra rồi khép lại
         Color color = hits ? UiTheme.ACCENT : UiTheme.TEXT;
         for (int pass = 0; pass < 2; pass++) { // nét đen dày làm viền, rồi nét màu
             g.setStroke(new BasicStroke((float) ((pass == 0 ? 5 : 2.4) * u)));
             g.setColor(pass == 0 ? new Color(0, 0, 0, 170) : color);
             for (int side = -1; side <= 1; side += 2) {
-                g.draw(new Line2D.Double(x + side * 5 * u, y, x + side * 15 * u, y));
-                g.draw(new Line2D.Double(x, y + side * 5 * u, x, y + side * 15 * u));
+                g.draw(new Line2D.Double(x + side * gap * u, y, x + side * (gap + 10) * u, y));
+                g.draw(new Line2D.Double(x, y + side * gap * u, x, y + side * (gap + 10) * u));
             }
         }
         if (hits) {
