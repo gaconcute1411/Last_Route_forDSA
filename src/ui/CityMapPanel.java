@@ -2,10 +2,10 @@ package ui;
 
 import game.GameState;
 import graph.Graph;
-import graph.SampleMaps;
 import model.Edge;
 import model.Node;
 import model.Road;
+import model.Survivor;
 import model.RoadStatus;
 
 import javax.swing.JPanel;
@@ -24,7 +24,10 @@ import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Bản đồ thành phố (Java2D): ảnh nền, địa điểm, road theo trạng thái, số zombie, vị trí
@@ -35,6 +38,9 @@ import java.util.List;
  *
  * <p>Route overlay: bất kỳ ai (GameWindow, hoặc Long vẽ supply route) gọi {@link #setRoute}
  * với danh sách tên địa điểm để tô đường đó lên bản đồ.
+ *
+ * <p>Mô phỏng thuật toán (D-08): {@link #setHighlight} tô các node đã thăm và đánh số các node đang
+ * nằm trong Queue/Stack; {@link #setRegions} tô mỗi thành phần liên thông một màu.
  *
  * <p>Chuyển động (route chảy, road đỏ nhấp nháy, nhân vật đi) chỉ là hình ảnh, tính từ đồng hồ.
  */
@@ -55,6 +61,27 @@ public class CityMapPanel extends JPanel {
     private static final int WALK_MS = 700;
     private static final int PERSON_SIZE = 52;
     private static final int SPRITE_SIZE = 256;
+    /** Màu tô từng thành phần liên thông (vùng thứ i dùng màu i, hết màu thì quay vòng). */
+    private static final Color[] REGION_COLORS = {
+            new Color(80, 200, 255), new Color(255, 170, 60), new Color(170, 120, 255),
+            new Color(120, 230, 120), new Color(255, 110, 150)};
+    private static final Color VISITED_FILL = new Color(80, 200, 255, 90);
+    /**
+     * Địa điểm của màn 1–4 chưa có ảnh riêng: mượn ảnh của địa điểm cùng kiểu ở bản đồ thành phố.
+     */
+    private static final Map<String, String> ICON_OF = Map.ofEntries(
+            Map.entry("Pharmacy", "Hospital"), Map.entry("Parking", "Highway"), Map.entry("Market", "Store"),
+            Map.entry("Garage", "Factory"), Map.entry("Bridge", "Highway"), Map.entry("Checkpoint", "SafeZone"),
+            Map.entry("Camp", "Church"), Map.entry("Alley", "Apartment"), Map.entry("Subway", "Highway"),
+            Map.entry("Clinic", "Hospital"), Map.entry("Mall", "Store"), Map.entry("Tunnel", "Highway"),
+            Map.entry("Plaza", "Stadium"), Map.entry("Farm", "Harbor"), Map.entry("Shelter", "Bunker"),
+            Map.entry("Motel", "Apartment"), Map.entry("Depot", "Factory"), Map.entry("Library", "School"),
+            Map.entry("Docks", "Harbor"), Map.entry("Mill", "Factory"), Map.entry("Tower", "Police"),
+            Map.entry("Museum", "Church"), Map.entry("Rail", "Airport"), Map.entry("Arena", "Stadium"),
+            Map.entry("Haven", "SafeZone"), Map.entry("Bakery", "Store"), Map.entry("Pool", "Stadium"),
+            Map.entry("Bank", "Police"), Map.entry("Hotel", "Apartment"), Map.entry("Cinema", "School"),
+            Map.entry("Lab", "Hospital"), Map.entry("Zoo", "Harbor"), Map.entry("Mart", "Store"),
+            Map.entry("Dock", "Harbor"), Map.entry("Fort", "Bunker"));
 
     private static final Color NODE_FILL = new Color(15, 22, 30, 225);
     private static final Color ROAD_SHADOW = new Color(0, 0, 0, 170);
@@ -76,6 +103,9 @@ public class CityMapPanel extends JPanel {
     private transient GameState state;
     private transient List<String> route = List.of();
     private String warning;
+    private transient Set<String> highlighted = Set.of();
+    private transient List<String> container = List.of();
+    private transient List<Set<String>> regions = List.of();
 
     // ----- Chỉ dùng để vẽ -----
     private final Timer animation = new Timer(FRAME_MS, event -> onFrame());
@@ -191,6 +221,35 @@ public class CityMapPanel extends JPanel {
 
     public String getWarning() {
         return warning;
+    }
+
+    /**
+     * Tô bước hiện tại của thuật toán (D-08): node trong {@code visited} được tô xanh, node trong
+     * {@code container} được đánh số theo vị trí trong Queue/Stack (1 = đầu hàng đợi / đáy stack).
+     * Truyền {@code null} để xóa.
+     */
+    public void setHighlight(Set<String> visited, List<String> container) {
+        this.highlighted = visited == null ? Set.of() : Set.copyOf(visited);
+        this.container = container == null ? List.of() : List.copyOf(container);
+        repaint();
+    }
+
+    /**
+     * Tô mỗi thành phần liên thông một màu (màn 3). {@code null} hoặc rỗng để xóa.
+     */
+    public void setRegions(List<Set<String>> components) {
+        this.regions = components == null ? List.of() : List.copyOf(components);
+        repaint();
+    }
+
+    /** Các node đang được tô là đã thăm (chỉ đọc). */
+    public Set<String> getHighlighted() {
+        return highlighted;
+    }
+
+    /** Các vùng đang được tô (chỉ đọc). */
+    public List<Set<String>> getRegions() {
+        return regions;
     }
 
     // =====================================================================
@@ -425,15 +484,53 @@ public class CityMapPanel extends JPanel {
             int r = hovered ? NODE_RADIUS + 3 : NODE_RADIUS;
             g.setColor(NODE_FILL);
             g.fillOval(p.x - r, p.y - r, 2 * r, 2 * r);
+            drawAlgorithmFill(g, name, p, r);
             g.setStroke(ROUND_2);
             g.setColor(hovered ? UiTheme.TEXT : ringColor(name));
             g.drawOval(p.x - r, p.y - r, 2 * r, 2 * r);
-            UiTheme.drawIcon(g, UiTheme.image("locations/" + name + ".png"), p.x - r + 4, p.y - r + 3, 2 * r - 8);
+            UiTheme.drawIcon(g, UiTheme.image("locations/" + iconName(name) + ".png"),
+                    p.x - r + 4, p.y - r + 3, 2 * r - 8);
             if (!state.getLootMap().peek(name).isEmpty()) {
                 UiTheme.drawIcon(g, UiTheme.image("ui/icon_supply.png"), p.x + r - 14, p.y - r - 6, 24);
             }
+            drawContainerBadge(g, name, p, r);
             drawNodeLabel(g, name, p, r);
         }
+    }
+
+    private static String iconName(String name) {
+        return ICON_OF.getOrDefault(name, name);
+    }
+
+    // Màu vùng liên thông (nếu có) rồi lớp xanh của node đã thăm
+    private void drawAlgorithmFill(Graphics2D g, String name, Point p, int r) {
+        for (int i = 0; i < regions.size(); i++) {
+            if (regions.get(i).contains(name)) {
+                g.setColor(UiTheme.alpha(REGION_COLORS[i % REGION_COLORS.length], 130));
+                g.fillOval(p.x - r, p.y - r, 2 * r, 2 * r);
+            }
+        }
+        if (highlighted.contains(name)) {
+            g.setColor(VISITED_FILL);
+            g.fillOval(p.x - r, p.y - r, 2 * r, 2 * r);
+        }
+    }
+
+    // Số thứ tự trong Queue/Stack ở góc trái trên của node
+    private void drawContainerBadge(Graphics2D g, String name, Point p, int r) {
+        int index = container.indexOf(name);
+        if (index < 0) {
+            return;
+        }
+        String text = String.valueOf(index + 1);
+        int x = p.x - r - 6;
+        int y = p.y - r - 6;
+        g.setColor(UiTheme.GOLD);
+        g.fillOval(x, y, 22, 22);
+        g.setColor(Color.BLACK);
+        g.setFont(SMALL_FONT);
+        FontMetrics metrics = g.getFontMetrics();
+        g.drawString(text, x + 11 - metrics.stringWidth(text) / 2, y + 16);
     }
 
     private static void drawNodeLabel(Graphics2D g, String name, Point p, int r) {
@@ -447,12 +544,12 @@ public class CityMapPanel extends JPanel {
         g.drawString(name, x, y);
     }
 
-    // Viền vàng: mục tiêu hiện tại; viền xanh: safe zone; viền sáng: kề người chơi; còn lại xám
+    // Viền vàng: mục tiêu hiện tại; viền xanh: safe zone của màn; viền sáng: kề người chơi; còn lại xám
     private Color ringColor(String name) {
         if (name.equals(state.getObjective())) {
             return UiTheme.GOLD;
         }
-        if (SampleMaps.SAFE_ZONES.contains(name)) {
+        if (name.equals(state.getLevel().getSafeZone())) {
             return UiTheme.ACCENT;
         }
         return isNextToPlayer(name) ? UiTheme.PLAYER : UiTheme.BORDER;
@@ -488,13 +585,23 @@ public class CityMapPanel extends JPanel {
         Point target = screenPosition(state.getPlayer().getLocation());
         Point player = walkingPosition(target, now);
         boolean walking = !player.equals(target);
-        Point survivor = screenPosition(state.getSurvivor().getLocation());
-        boolean survivorWalking = walking && state.getSurvivor().isRescued();
-        if (survivorWalking) {
-            survivor = player;
-        }
-        if (state.getSurvivor().isAlive()) {
-            drawPerson(g, "SURVIVOR", survivor.x + 25, survivor.y, UiTheme.SURVIVOR, survivorWalking, now);
+        Set<Survivor> onVehicle = new HashSet<>(state.getVehicle());
+        int shift = 0; // người trên xe đứng lệch nhau một chút để không chồng lên nhau
+        for (Survivor survivor : state.getSurvivors()) {
+            if (!survivor.isAlive()) {
+                continue;
+            }
+            Point spot = screenPosition(survivor.getLocation());
+            boolean survivorWalking = walking && onVehicle.contains(survivor);
+            if (survivorWalking) {
+                spot = player;
+            }
+            int offset = 0;
+            if (onVehicle.contains(survivor)) {
+                offset = shift;
+                shift += 14;
+            }
+            drawPerson(g, "SURVIVOR", spot.x + 25 + offset, spot.y, UiTheme.SURVIVOR, survivorWalking, now);
         }
         drawPerson(g, "PLAYER", player.x - 25, player.y, UiTheme.PLAYER, walking, now);
     }
