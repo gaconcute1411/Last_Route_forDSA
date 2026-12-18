@@ -132,7 +132,7 @@ public final class LevelCatalog {
     // Màn 5: mission cứu Mai hiện có + road đổi trạng thái theo lượt
     private static LevelDefinition level5() {
         List<LevelDefinition.RoadEvent> events = List.of(
-                new LevelDefinition.RoadEvent(4, "Highway", "Stadium", RoadStatus.INFESTED),
+                new LevelDefinition.RoadEvent(4, "Police", "Highway", RoadStatus.DANGEROUS),
                 new LevelDefinition.RoadEvent(5, "Apartment", "Police", RoadStatus.BLOCKED));
         return new LevelDefinition(5, "Phòng tuyến cuối",
                 "BFS tính lại route + Queue wave: road đổi trạng thái theo lượt, route cũ bị hủy khi bản đồ đổi "
