@@ -230,6 +230,8 @@ public class WaveManager {
             walkerWeight = profile.getWalkerPercent();
         }
 
+        boolean bossLast = !profile.isLegacy() && profile.hasBoss();
+
         encounter.getActiveZombies().clear();
         encounter.getSpawnQueue().clear();
 
@@ -245,7 +247,15 @@ public class WaveManager {
             }
             double distance = config.spawnDistanceMin
                     + rng.nextDouble() * (config.spawnDistanceMax - config.spawnDistanceMin);
-            encounter.getSpawnQueue().add(new Zombie(i, type, distance));
+            if (bossLast && i == zombieCount) {
+                // Boss là con cuối cùng của hàng đợi: xuất hiện sau cùng nhưng vẫn phải hạ gục mới thắng.
+                // Vẫn tiêu thụ rng như zombie thường nên các con trước đó giữ nguyên theo seed.
+                encounter.getSpawnQueue().add(Zombie.createBoss(i, ZombieType.TANK,
+                        config.spawnDistanceMax, profile.getBossHpMultiplier(),
+                        profile.getBossDamageMultiplier(), profile.getBossScale()));
+            } else {
+                encounter.getSpawnQueue().add(new Zombie(i, type, distance));
+            }
         }
 
         int initial = Math.min(config.initialActive, zombieCount);

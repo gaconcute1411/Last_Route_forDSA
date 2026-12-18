@@ -92,7 +92,10 @@ public class CombatTestRunner {
     //  Điểm vào
     // =====================================================================
 
-    public static void main(String[] args) {
+    public static boolean run() {
+        passedCount = 0;
+        failedCount = 0;
+
         try {
             System.setOut(new PrintStream(System.out, true, "UTF-8"));
         } catch (UnsupportedEncodingException ignored) {
@@ -117,7 +120,12 @@ public class CombatTestRunner {
 
         System.out.println("=== TỔNG KẾT: " + passedCount + " PASS, " + failedCount + " FAIL (trên "
                 + (passedCount + failedCount) + " kịch bản) ===");
-        System.exit(failedCount == 0 ? 0 : 1);
+        return failedCount == 0;
+    }
+
+    /** Chạy runner độc lập và trả mã thoát khác 0 nếu có kịch bản thất bại. */
+    public static void main(String[] args) {
+        System.exit(run() ? 0 : 1);
     }
 
     // =====================================================================

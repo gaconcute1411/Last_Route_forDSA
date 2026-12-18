@@ -101,6 +101,12 @@ public class CombatPanel extends JPanel {
     private static final double MIN_AIM = 0.02;
     /** Số zombie gần nhất hiện trên HUD. */
     private static final int NEAREST_LIST_SIZE = 3;
+    /** Màn đêm: độ rõ tối thiểu của zombie ở ngoài tầm nhìn (vẫn thấy bóng mờ để dễ chơi). */
+    private static final double NIGHT_MIN_REVEAL = 0.2;
+    /** Màn đêm: chỉ hiện thanh máu và khoảng cách khi zombie rõ hơn mức này (con đang ngắm vẫn hiện). */
+    private static final double NIGHT_LABEL_REVEAL = 0.6;
+    private static final Color NIGHT_FOG = new Color(18, 26, 52);
+    private static final Color NIGHT_TINT = new Color(4, 8, 28, 120);
 
     // ===================== Bố cục đường phố =====================
     private static final double ROAD_HALF = 3.4;
@@ -164,6 +170,8 @@ public class CombatPanel extends JPanel {
     private final Map<Integer, Integer> lastHp = new HashMap<>();
     private final Map<Integer, Double> hitFlash = new HashMap<>();
     private final Map<Integer, Placement> lastPlacement = new HashMap<>();
+    /** Id các boss đã báo "xuất hiện", để chỉ báo một lần. */
+    private final Set<Integer> bossAnnounced = new HashSet<>();
     private final List<DeathFx> deaths = new ArrayList<>();
     private final List<FloatingText> floatingTexts = new ArrayList<>();
     private Zombie aimed;
@@ -332,7 +340,7 @@ public class CombatPanel extends JPanel {
         for (Zombie zombie : snapshot.getActiveZombies()) {
             double offset = Math.abs(bearing(zombie, animMs / 1000.0) - yaw);
             double depth = Math.max(0.8, zombie.getDistanceToPlayer()) + DEPTH_OFFSET;
-            double body = Math.atan(BODY_HALF * ZOMBIE_UNIT_M * heightMul(zombie.getType()) / depth);
+            double body = Math.atan(BODY_HALF * ZOMBIE_UNIT_M * heightMul(zombie.getType()) * zombie.getSizeScale() / depth);
             boolean underCrosshair = offset <= Math.max(MIN_AIM, body);
             if (!zombie.isDead() && underCrosshair
                     && (best == null || zombie.getDistanceToPlayer() < best.getDistanceToPlayer())) {
@@ -412,6 +420,10 @@ public class CombatPanel extends JPanel {
         Set<Integer> seen = new HashSet<>();
         for (Zombie z : snapshot.getActiveZombies()) {
             seen.add(z.getId());
+            if (z.isBoss() && bossAnnounced.add(z.getId())) {
+                showNotice("BOSS XUẤT HIỆN · hạ gục nó để thắng");
+                shake = Math.max(shake, 0.8);
+            }
             Integer prev = lastHp.put(z.getId(), z.getCurrentHp());
             if (prev != null && z.getCurrentHp() < prev) {
                 hitFlash.put(z.getId(), 1.0);
@@ -425,7 +437,8 @@ public class CombatPanel extends JPanel {
             if (!seen.contains(en.getKey())) {
                 deaths.add(new DeathFx(en.getValue()));
                 sounds.zombieDies();
-                addFloatingText(en.getValue(), "HẠ GỤC", UiTheme.ACCENT);
+                addFloatingText(en.getValue(), en.getValue().boss ? "BOSS HẠ GỤC" : "HẠ GỤC",
+                        en.getValue().boss ? UiTheme.GOLD : UiTheme.ACCENT);
                 it.remove();
             }
         }
@@ -722,6 +735,7 @@ public class CombatPanel extends JPanel {
             drawHud(g, w, h);
             drawAimHud(g, w, h);
             drawZombieLists(g, w, h);
+            drawStatusBanner(g, w, h);
             boolean onTarget = aimed != null && aimed.getId() == encounter.getAimedZombieId();
             CombatAimHud.drawCrosshair(g, cx, horizon, u, onTarget, recoil);
             drawFloatingTexts(g, h);
@@ -799,7 +813,9 @@ public class CombatPanel extends JPanel {
     // ---------------------------------------------------------------------
 
     private void drawSky(Graphics2D g, int w, int h) {
-        g.setPaint(new GradientPaint(0, 0, new Color(8, 8, 22), 0, (float) horizon, new Color(140, 62, 56)));
+        Color skyTop = isNight() ? new Color(2, 3, 10) : new Color(8, 8, 22);
+        Color skyLow = isNight() ? new Color(26, 32, 62) : new Color(140, 62, 56);
+        g.setPaint(new GradientPaint(0, 0, skyTop, 0, (float) horizon, skyLow));
         g.fill(new Rectangle2D.Double(0, -40, w, horizon + 42)); // dư phía trên cho lúc rung màn hình
 
         // Sao
@@ -865,7 +881,7 @@ public class CombatPanel extends JPanel {
         if (streetLayer == null || streetLayer.getWidth() != pixelW || streetLayer.getHeight() != pixelH) {
             streetLayer = new BufferedImage(pixelW, pixelH, BufferedImage.TYPE_INT_ARGB_PRE);
             streetYaw = Double.NaN;
-            vignette = makeVignette(pixelW, pixelH);
+            vignette = makeVignette(pixelW, pixelH, isNight());
         }
         double advance = encounter.getPlayerAdvance();
         if (Double.isNaN(streetYaw) || Math.abs(yaw - streetYaw) * focal > 0.2
@@ -884,6 +900,10 @@ public class CombatPanel extends JPanel {
             drawRoadMarks(layer);
             drawCrack(layer);
             drawBuildings(layer);
+            if (isNight()) { // trời tối: đèn đường vẽ sau đó nên vẫn sáng
+                layer.setColor(NIGHT_TINT);
+                layer.fill(new Rectangle2D.Double(0, 0, w, h));
+            }
             layer.setRenderingHint(RenderingHints.KEY_INTERPOLATION, streetRough
                     ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             drawLamps(layer);
@@ -910,11 +930,15 @@ public class CombatPanel extends JPanel {
     }
 
     /** Lớp tối dần ở rìa. Vẽ một lần rồi gộp vào nền phố vì tô gradient cả màn hình mỗi khung rất chậm. */
-    private static BufferedImage makeVignette(int w, int h) {
+    private static BufferedImage makeVignette(int w, int h, boolean night) {
         BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D g = image.createGraphics();
-        g.setPaint(new RadialGradientPaint(w / 2f, h / 2f, Math.max(w, h) * 0.78f, new float[]{0.45f, 1f},
-                new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, 150)}));
+        // Ban đêm: giữa màn hình sáng như có đèn pin, rìa tối hẳn.
+        g.setPaint(night
+                ? new RadialGradientPaint(w / 2f, h / 2f, Math.max(w, h) * 0.78f, new float[]{0.28f, 1f},
+                        new Color[]{new Color(0, 0, 8, 0), new Color(0, 0, 8, 215)})
+                : new RadialGradientPaint(w / 2f, h / 2f, Math.max(w, h) * 0.78f, new float[]{0.45f, 1f},
+                        new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, 150)}));
         g.fillRect(0, 0, w, h);
         g.dispose();
         return image;
@@ -1150,7 +1174,7 @@ public class CombatPanel extends JPanel {
                 }
                 double[] head = project(lat - (lamp == null ? 0.45 : 1.15) * side, 4.5, fwd);
                 if (head != null && head[2] > 1.0) {
-                    double r = Math.max(5, focal * 2.4 / head[2]);
+                    double r = Math.max(5, focal * (isNight() ? 3.2 : 2.4) / head[2]);
                     g.drawImage(lampGlow, (int) (head[0] - r), (int) (head[1] - r), (int) (2 * r), (int) (2 * r), null);
                 }
             }
@@ -1160,10 +1184,11 @@ public class CombatPanel extends JPanel {
     private void drawFog(Graphics2D g, int w, int h) {
         double top = horizon - 0.10 * h;
         double bottom = horizon + 0.14 * h;
+        Color fog = fogColor();
         g.setPaint(new LinearGradientPaint(0, (float) top, 0, (float) bottom, new float[]{0f, 0.42f, 1f},
-                new Color[]{new Color(FOG.getRed(), FOG.getGreen(), FOG.getBlue(), 0),
-                        new Color(FOG.getRed() + 40, FOG.getGreen() + 25, FOG.getBlue() + 20, 190),
-                        new Color(FOG.getRed(), FOG.getGreen(), FOG.getBlue(), 0)}));
+                new Color[]{new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), 0),
+                        new Color(fog.getRed() + 40, fog.getGreen() + 25, fog.getBlue() + 20, 190),
+                        new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), 0)}));
         g.fill(new Rectangle2D.Double(0, top, w, bottom - top));
     }
 
@@ -1223,7 +1248,7 @@ public class CombatPanel extends JPanel {
                 continue;
             }
             double s = focal / zp;
-            double hpx = ZOMBIE_UNIT_M * heightMul(z.getType()) * s;
+            double hpx = ZOMBIE_UNIT_M * heightMul(z.getType()) * z.getSizeScale() * s;
             double sx = cx + xp * s;
             double fy = horizon + CAM_HEIGHT * s;
             if (sx + hpx * 0.6 < 0) {
@@ -1258,15 +1283,25 @@ public class CombatPanel extends JPanel {
         Zombie.State st = z.getState();
         double hpx = dr.hpx;
 
-        lastPlacement.put(z.getId(), new Placement(z.getId(), type, dr.sx, dr.fy, hpx, dr.distance * 3.2 + z.getId()));
+        lastPlacement.put(z.getId(), new Placement(z.getId(), type, dr.sx, dr.fy, hpx, dr.distance * 3.2 + z.getId(),
+                z.isBoss()));
 
         // bóng dưới chân
         g.setColor(new Color(0, 0, 0, 110));
         double shw = hpx * (type == ZombieType.TANK ? 0.42 : 0.30);
         g.fill(new Ellipse2D.Double(dr.sx - shw, dr.fy - hpx * 0.025, shw * 2, hpx * 0.05));
 
+        // Màn đêm: càng ra xa tầm nhìn càng mờ và nhuốm màu đêm; boss nhuốm đỏ để dễ nhận ra.
+        double reveal = reveal(dr.distance);
         tintFog = Math.min(0.6, Math.max(0, (dr.distance - 4) / 22.0));
+        if (reveal < 1) {
+            tintFog = Math.max(tintFog, (1 - reveal) * 0.85);
+        }
         tintRed = st == Zombie.State.ATTACK ? 0.14 : 0;
+        if (z.isBoss()) {
+            tintRed = Math.max(tintRed, 0.22);
+        }
+        double bodyAlpha = reveal >= 1 ? 1.0 : 0.3 + 0.7 * reveal;
         Double fl = hitFlash.get(z.getId());
         tintFlash = fl == null ? 0 : Math.min(1, fl) * 0.35;
 
@@ -1278,7 +1313,7 @@ public class CombatPanel extends JPanel {
         double lunge = (biting ? 1.10 : 1.0) * (1 - 0.06 * tintFlash);
         double side = z.getId() % 2 == 0 ? 1 : -1;
         sway += side * 0.16 * tintFlash;
-        drawBody(g, type, st, dr.sx, dr.fy, hpx * lunge, phase, t + z.getId(), sway + lean, 1.0,
+        drawBody(g, type, st, dr.sx, dr.fy, hpx * lunge, phase, t + z.getId(), sway + lean, bodyAlpha,
                 CombatArt.frameFor(type, st, t + z.getId() * 0.37, z.getAttackCooldown()));
         tintFlash = 0;
         tintRed = 0;
@@ -1287,9 +1322,12 @@ public class CombatPanel extends JPanel {
             drawBlood(g, z.getId() + z.getCurrentHp(), dr.sx, dr.fy - hpx * 0.66, hpx * 0.5, 1 - fl);
         }
 
-        drawZombieOverhead(g, z, dr, t);
-        drawDistance(g, dr);
-        if (aimed != null && aimed.getId() == z.getId()) {
+        boolean isAimed = aimed != null && aimed.getId() == z.getId();
+        if (reveal >= NIGHT_LABEL_REVEAL || isAimed || z.isBoss()) {
+            drawZombieOverhead(g, z, dr, t);
+            drawDistance(g, dr);
+        }
+        if (isAimed) {
             drawReticle(g, dr, t);
         }
     }
@@ -1366,6 +1404,73 @@ public class CombatPanel extends JPanel {
                 engine, encounter);
     }
 
+    /** Trận ban đêm (theo CombatProfile của engine). */
+    private boolean isNight() {
+        return engine.getProfile().isNight();
+    }
+
+    /** Màu sương mù: ấm vào ban ngày, xanh đen vào ban đêm. */
+    private Color fogColor() {
+        return isNight() ? NIGHT_FOG : FOG;
+    }
+
+    /**
+     * Độ rõ của zombie ở khoảng cách này: 1 = rõ hẳn. Ban đêm giữ 1 trong 60% đầu của tầm nhìn,
+     * rồi giảm dần tới NIGHT_MIN_REVEAL ở rìa tầm nhìn và xa hơn. Chỉ ảnh hưởng hiển thị;
+     * engine vẫn tính trúng/phát hiện như bình thường.
+     */
+    private double reveal(double distance) {
+        if (!isNight()) {
+            return 1.0;
+        }
+        double vision = engine.getProfile().getVisibilityRange();
+        double clear = vision * 0.6;
+        if (distance <= clear) {
+            return 1.0;
+        }
+        double k = Math.min(1.0, (distance - clear) / (vision - clear));
+        return 1.0 - (1.0 - NIGHT_MIN_REVEAL) * k;
+    }
+
+    private static Zombie findBoss(List<Zombie> zombies) {
+        for (Zombie zombie : zombies) {
+            if (zombie.isBoss() && !zombie.isDead()) {
+                return zombie;
+            }
+        }
+        return null;
+    }
+
+    /** Giữa phía trên: thanh máu boss khi boss ra sân, nhắc boss còn ở cuối đợt, nhãn màn đêm. */
+    private void drawStatusBanner(Graphics2D g, int w, int h) {
+        double u = h / 600.0;
+        double y = 18 * u;
+        Zombie boss = findBoss(snapshot.getActiveZombies());
+        if (boss != null) {
+            double bw = 300 * u;
+            double bh = 26 * u;
+            double ratio = Math.max(0, Math.min(1, boss.getCurrentHp() / (double) boss.getMaxHp()));
+            drawBar(g, (w - bw) / 2, y, bw, bh, ratio, UiTheme.RED, "BOSS",
+                    boss.getCurrentHp() + " / " + boss.getMaxHp(), u);
+            y += bh + 14 * u;
+        } else if (engine.getProfile().hasBoss() && !engine.getProfile().isLegacy()
+                && bossAnnounced.isEmpty() && !snapshot.isFinished()) {
+            y = drawCenteredTag(g, w, y, u, "BOSS Ở CUỐI ĐỢT · hạ gục để thắng", UiTheme.GOLD);
+        }
+        if (isNight()) {
+            drawCenteredTag(g, w, y, u, "MÀN ĐÊM · nhìn rõ trong "
+                    + CombatAimHud.meters(engine.getProfile().getVisibilityRange()), UiTheme.TEXT_DIM);
+        }
+    }
+
+    /** Dòng chữ nhỏ căn giữa; trả về y của dòng kế tiếp. */
+    private double drawCenteredTag(Graphics2D g, int w, double y, double u, String label, Color color) {
+        Font f = font(12 * u);
+        g.setFont(f);
+        text(g, label, (float) ((w - g.getFontMetrics().stringWidth(label)) / 2.0), (float) (y + 12 * u), f, color);
+        return y + 18 * u;
+    }
+
     /**
      * Hai danh sách ở cột phải, dưới radar: 3 con gần nhất và các con sắp ra (xem trước hàng đợi).
      * Chỉ đọc từ snapshot (toàn bản sao), không đụng tới encounter.
@@ -1397,9 +1502,9 @@ public class CombatPanel extends JPanel {
         }
         Font f = font(12 * u);
         for (Zombie z : rows) {
-            String left = "#" + z.getId() + " " + z.getType().name();
+            String left = "#" + z.getId() + " " + (z.isBoss() ? "BOSS" : z.getType().name());
             String right = (spawnDistance ? "~" : "") + CombatAimHud.meters(z.getDistanceToPlayer());
-            text(g, left, (float) (x + 10 * u), (float) ry, f, typeColor(z.getType()));
+            text(g, left, (float) (x + 10 * u), (float) ry, f, z.isBoss() ? UiTheme.GOLD : typeColor(z.getType()));
             g.setFont(f);
             float rx = (float) (x + bw - 10 * u - g.getFontMetrics().stringWidth(right));
             boolean inKnife = !spawnDistance && z.getDistanceToPlayer() <= engine.getKnifeRange();
@@ -1460,7 +1565,7 @@ public class CombatPanel extends JPanel {
         if (pose != null) {
             double strength = 1 - (1 - tintFog) * (1 - tintRed) * (1 - tintFlash);
             if (strength > 0) {
-                Color overlay = mix(FOG, RED_FLASH, tintRed / strength);
+                Color overlay = mix(fogColor(), RED_FLASH, tintRed / strength);
                 pose = art.tinted(pose, mix(overlay, Color.WHITE, tintFlash / strength), strength);
             }
             double unit = CombatArt.FRAME_W / (double) pose.getWidth() / CombatArt.BODY_H;
@@ -1651,7 +1756,7 @@ public class CombatPanel extends JPanel {
     private Color tint(Color c) {
         Color r = c;
         if (tintFog > 0) {
-            r = mix(r, FOG, tintFog);
+            r = mix(r, fogColor(), tintFog);
         }
         if (tintRed > 0) {
             r = mix(r, RED_FLASH, tintRed);
@@ -1673,8 +1778,11 @@ public class CombatPanel extends JPanel {
     /** Thanh máu, nhãn loại và dấu "!" phía trên đầu zombie. */
     private void drawZombieOverhead(Graphics2D g, Zombie z, Draw dr, double t) {
         double hpx = dr.hpx;
-        double ratio = Math.max(0, Math.min(1, z.getCurrentHp() / (double) z.getType().getMaxHp()));
+        double ratio = Math.max(0, Math.min(1, z.getCurrentHp() / (double) z.getMaxHp()));
         double barW = Math.max(30, Math.min(150, hpx * 0.55));
+        if (z.isBoss()) {
+            barW = Math.min(230, barW * 1.5);
+        }
         double barH = Math.max(4, Math.min(11, hpx * 0.04));
         double bx = dr.sx - barW / 2;
         double by = Math.max(2, dr.fy - hpx - barH - Math.max(8, hpx * 0.05));
@@ -1688,10 +1796,10 @@ public class CombatPanel extends JPanel {
         g.draw(new RoundRectangle2D.Double(bx - 1.5, by - 1.5, barW + 3, barH + 3, barH, barH));
 
         if (hpx > 70) {
-            String label = z.getType().name().substring(0, 1);
+            String label = z.isBoss() ? "BOSS" : z.getType().name().substring(0, 1);
             Font f = new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.max(10, Math.min(18, hpx * 0.06)));
             g.setFont(f);
-            g.setColor(typeColor(z.getType()));
+            g.setColor(z.isBoss() ? UiTheme.GOLD : typeColor(z.getType()));
             g.drawString(label, (float) (bx - g.getFontMetrics().stringWidth(label) - 5), (float) (by + barH));
         }
         if (z.getState() == Zombie.State.DETECT) {
@@ -2204,8 +2312,10 @@ public class CombatPanel extends JPanel {
         final double fy;
         final double hpx;
         final double phase;
+        final boolean boss;
 
-        Placement(int id, ZombieType type, double sx, double fy, double hpx, double phase) {
+        Placement(int id, ZombieType type, double sx, double fy, double hpx, double phase, boolean boss) {
+            this.boss = boss;
             this.id = id;
             this.type = type;
             this.sx = sx;

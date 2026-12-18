@@ -192,7 +192,7 @@ public class ZombieAI {
             zombie.setState(Zombie.State.ATTACK);
             if (zombie.getAttackCooldown() <= 0) {
                 zombie.setAttackCooldown(config.attackCooldownSec);
-                return attackDamage(type, stageLevel, damageMultiplier);
+                return attackDamage(type, stageLevel, damageMultiplier * zombie.getDamageMultiplier());
             }
         } else {
             zombie.setState(Zombie.State.CHASE);
