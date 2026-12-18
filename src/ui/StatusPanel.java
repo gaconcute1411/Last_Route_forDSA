@@ -65,13 +65,22 @@ class StatusPanel extends JPanel {
         return survivor.getHp() / (double) Survivor.MAX_HP;
     }
 
-    /** Survivor hiện trên thẻ: người trên xe trước, rồi người đang chờ, rồi người đã tới nơi. */
+    /**
+     * Survivor hiện trên thẻ: người trên xe trước, rồi người đang chờ ít lượt nhất (khẩn nhất),
+     * rồi người đã tới nơi.
+     */
     private Survivor shownSurvivor() {
         if (!state.getVehicle().isEmpty()) {
             return state.getVehicle().get(0);
         }
-        if (!state.getWaitingSurvivors().isEmpty()) {
-            return state.getWaitingSurvivors().get(0);
+        Survivor mostUrgent = null;
+        for (Survivor survivor : state.getWaitingSurvivors()) {
+            if (mostUrgent == null || state.turnsLeftFor(survivor) < state.turnsLeftFor(mostUrgent)) {
+                mostUrgent = survivor;
+            }
+        }
+        if (mostUrgent != null) {
+            return mostUrgent;
         }
         return state.getSurvivor();
     }

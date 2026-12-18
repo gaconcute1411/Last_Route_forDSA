@@ -3,16 +3,25 @@ package ui;
 import combat.CombatEncounter;
 import game.GameEngine;
 import game.GameState;
+import game.LevelAlgorithm;
 import game.MoveOutcome;
+import game.ProgressStore;
+import graph.BFS;
+import graph.DFS;
+import graph.RescueOrderPlanner;
 import graph.RouteObjective;
 import graph.RoutePlanner;
 import graph.RouteResult;
-import item.ItemSpawner;
+import graph.RouteStrategy;
+import graph.SearchStep;
+import graph.SearchTrace;
 import item.ItemType;
 import model.GamePhase;
+import model.Survivor;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
+import javax.swing.DefaultComboBoxModel;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -34,16 +43,22 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Cửa sổ chính (D-06): ghép Map View, Inventory và Combat View thành một mission chơi được.
+ * Cửa sổ chính (D-06, D-09): màn hình chọn màn, rồi Map View + bảng mô phỏng thuật toán + Inventory
+ * và Combat View của màn đang chơi.
  *
  * <p>Cửa sổ chỉ chuyển input của người chơi cho {@link GameEngine} rồi vẽ lại theo {@link GameState};
  * không tự trừ máu, đạn hay đổi road.
  *
- * <p>Luồng: bấm địa điểm kề trên bản đồ → {@code engine.move}. Nếu road có zombie thì chuyển sang
- * {@link CombatPanel}; khi trận kết thúc, gọi {@code engine.finishEncounter()} rồi quay lại bản đồ.
+ * <p>Luồng: chọn màn → bấm địa điểm kề trên bản đồ → {@code engine.move}. Nếu road có zombie thì
+ * chuyển sang {@link CombatPanel}; khi trận kết thúc, gọi {@code engine.finishEncounter()} rồi quay lại
+ * bản đồ. Thắng thì số sao được ghi vào {@link ProgressStore} và màn sau được mở.
  */
 public class GameWindow extends JFrame {
 
@@ -54,42 +69,76 @@ public class GameWindow extends JFrame {
     /** Chờ một chút sau khi trận kết thúc để người chơi kịp thấy kết quả trước khi về bản đồ. */
     private static final int COMBAT_END_DELAY_MS = 1500;
     private static final int LOG_LINES = 5;
-    private static final String DEFAULT_SUPPLY = "Store";
+    private static final String LEVELS_CARD = "levels";
     private static final String MAP_CARD = "map";
     private static final String COMBAT_CARD = "combat";
     private static final int SIDE_WIDTH = 340;
     private static final int BUTTON_HEIGHT = 40;
 
     private transient GameEngine engine;
+    private final transient ProgressStore progress;
     private final CardLayout cards = new CardLayout();
     private final JPanel root = new JPanel(cards);
+    private final LevelSelectPanel levelSelect;
     private final CityMapPanel mapPanel = new CityMapPanel(this::onNodeClicked);
+    private final AlgorithmPanel algorithmPanel = new AlgorithmPanel(this::onAlgorithmStep);
     private final InventoryPanel inventoryPanel = new InventoryPanel(this::onUseItem);
     private final StatusPanel statusPanel = new StatusPanel();
     private final JTextArea logArea = new JTextArea(LOG_LINES, 30);
-    private final JComboBox<String> supplyBox =
-            new JComboBox<>(ItemSpawner.lootLocations().toArray(new String[0]));
+    private final JComboBox<String> supplyBox = new JComboBox<>();
     /** Điểm tiếp tế người chơi muốn ghé, {@code null} nếu đi thẳng tới mục tiêu. */
     private String supplyStop;
+    /** Bản đồ/vị trí lúc tính trace gần nhất: đổi thì tính lại trace cho bảng mô phỏng. */
+    private String traceKey;
+    /** Đã ghi sao của ván thắng này chưa (chỉ ghi một lần). */
+    private boolean resultRecorded;
+    private long nextSeed;
     private CombatPanel combatPanel;
     private Timer combatWatcher;
 
     /**
-     * @param engine ván chơi để hiển thị
-     * @throws IllegalArgumentException nếu engine null
+     * Mở cửa sổ ở màn hình chọn màn.
+     *
+     * @param progress tiến độ đã lưu (sao, màn đã mở)
+     * @param seed     seed của ván đầu tiên; mỗi ván sau dùng seed + 1
+     * @throws IllegalArgumentException nếu progress null
      */
-    public GameWindow(GameEngine engine) {
-        super("Last Route - Rescue Mission");
-        if (engine == null) {
-            throw new IllegalArgumentException("engine không được null");
+    public GameWindow(ProgressStore progress, long seed) {
+        super("Last Route");
+        if (progress == null) {
+            throw new IllegalArgumentException("progress không được null");
         }
-        this.engine = engine;
+        this.progress = progress;
+        this.nextSeed = seed;
+        this.levelSelect = new LevelSelectPanel(progress, this::startLevel);
+        levelSelect.showProgress(progress);
+        root.add(levelSelect, LEVELS_CARD);
         root.add(buildMapScreen(), MAP_CARD);
         setContentPane(root);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        refresh();
+        cards.show(root, LEVELS_CARD);
         pack();
         setLocationRelativeTo(null);
+    }
+
+    /** Ván đang chơi, {@code null} nếu chưa chọn màn. */
+    public GameEngine getEngine() {
+        return engine;
+    }
+
+    /** Bắt đầu màn {@code level} với seed kế tiếp và chuyển sang bản đồ. */
+    public void startLevel(int level) {
+        stopCombatWatcher();
+        engine = GameEngine.newLevel(level, nextSeed);
+        nextSeed++;
+        supplyStop = null;
+        traceKey = null;
+        resultRecorded = false;
+        supplyBox.setModel(new DefaultComboBoxModel<>(
+                engine.getState().getLevel().getLootLocations().toArray(new String[0])));
+        mapPanel.showWarning(null);
+        cards.show(root, MAP_CARD);
+        refresh();
     }
 
     // =====================================================================
@@ -97,9 +146,12 @@ public class GameWindow extends JFrame {
     // =====================================================================
 
     private JPanel buildMapScreen() {
+        JPanel bottom = new JPanel(new BorderLayout());
+        bottom.add(buildLogPanel(), BorderLayout.CENTER);
+        bottom.add(algorithmPanel, BorderLayout.EAST);
         JPanel left = new JPanel(new BorderLayout());
         left.add(mapPanel, BorderLayout.CENTER);
-        left.add(buildLogPanel(), BorderLayout.SOUTH);
+        left.add(bottom, BorderLayout.SOUTH);
 
         JPanel screen = new JPanel(new BorderLayout());
         screen.add(left, BorderLayout.CENTER);
@@ -136,12 +188,16 @@ public class GameWindow extends JFrame {
         side.add(statusPanel);
         side.add(buildButtonGrid());
         side.add(Box.createVerticalStrut(4));
-        ThemeButton newGame = actionButton("Ván mới", "new_game", "Bắt đầu ván khác", this::onNewGame);
-        JPanel bottom = new JPanel(new GridLayout(1, 2, 6, 0));
+        ThemeButton newGame = actionButton("Chơi lại", "new_game", "Chơi lại màn này", this::onNewGame);
+        ThemeButton levels = new ThemeButton("Chọn màn", null);
+        levels.setToolTipText("Về màn hình chọn màn");
+        levels.addActionListener(event -> showLevelSelect());
+        JPanel bottom = new JPanel(new GridLayout(1, 3, 6, 0));
         bottom.setOpaque(false);
         bottom.setAlignmentX(Component.LEFT_ALIGNMENT);
         bottom.setMaximumSize(new Dimension(Integer.MAX_VALUE, BUTTON_HEIGHT));
         bottom.add(newGame);
+        bottom.add(levels);
         bottom.add(new VolumeBar());
         side.add(bottom);
         inventoryPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -169,7 +225,6 @@ public class GameWindow extends JFrame {
 
     // Ô chọn địa điểm có đồ: đổi màu cho hợp nền tối, hành vi giữ nguyên của Swing
     private void styleSupplyBox() {
-        supplyBox.setSelectedItem(DEFAULT_SUPPLY);
         supplyBox.setUI(new BasicComboBoxUI() {
             // Mặc định Swing tô nền theo màu hệ thống (trắng) nên phải tự tô
             @Override
@@ -208,8 +263,10 @@ public class GameWindow extends JFrame {
         ThemeButton button = new ThemeButton(text, UiTheme.image("ui/icon_" + icon + ".png"));
         button.setToolTipText(tooltip);
         button.addActionListener(event -> {
-            action.run();
-            refresh();
+            if (engine != null) {
+                action.run();
+                refresh();
+            }
         });
         return button;
     }
@@ -230,8 +287,10 @@ public class GameWindow extends JFrame {
     }
 
     private void onRescue() {
-        if (engine.rescue()) {
-            mapPanel.showWarning("PHỤC KÍCH! Đường về Stadium đã đổi, hãy tìm lối thoát!");
+        boolean wasAmbushed = engine.getState().isAmbushTriggered();
+        if (engine.rescue() && !wasAmbushed && engine.getState().isAmbushTriggered()) {
+            mapPanel.showWarning("PHỤC KÍCH! Đường về " + engine.getState().getLevel().getSafeZone()
+                    + " đã đổi, hãy tìm lối thoát!");
         }
     }
 
@@ -257,11 +316,17 @@ public class GameWindow extends JFrame {
     }
 
     private void onNewGame() {
+        startLevel(engine.getState().getLevel().getNumber());
+    }
+
+    private void showLevelSelect() {
         stopCombatWatcher();
-        engine = GameEngine.newRescueMission(engine.getState().getSeed() + 1);
-        supplyStop = null;
-        mapPanel.showWarning(null);
-        cards.show(root, MAP_CARD);
+        if (combatPanel != null) {
+            root.remove(combatPanel);
+            combatPanel = null;
+        }
+        levelSelect.showProgress(progress);
+        cards.show(root, LEVELS_CARD);
     }
 
     // =====================================================================
@@ -341,13 +406,112 @@ public class GameWindow extends JFrame {
             mapPanel.setRoute(route.getNodeIds());
         }
         if (state.getPhase() == GamePhase.WON) {
-            mapPanel.showWarning("CHIẾN THẮNG! Bấm \"Ván mới\" để chơi lại.");
+            recordWin();
+            mapPanel.showWarning("CHIẾN THẮNG! " + starText(engine.getStars()) + "  Bấm \"Chọn màn\" để đi tiếp.");
         } else if (state.getPhase() == GamePhase.LOST) {
-            mapPanel.showWarning("THẤT BẠI! Bấm \"Ván mới\" để chơi lại.");
+            mapPanel.showWarning("THẤT BẠI! Bấm \"Chơi lại\" để thử lần nữa.");
         }
+        updateAlgorithm(state);
         inventoryPanel.showItems(state.getInventory().getItems());
         statusPanel.showState(state, routeText(route, supplyStop));
         logArea.setText(lastMessages(state.getMessages()));
+    }
+
+    // Ghi sao đúng một lần cho mỗi ván thắng
+    private void recordWin() {
+        if (!resultRecorded) {
+            resultRecorded = true;
+            progress.recordWin(engine.getState().getLevel().getNumber(), engine.getStars());
+        }
+    }
+
+    private static String starText(int stars) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 3; i++) {
+            text.append(i < stars ? '★' : '☆');
+        }
+        return text.toString();
+    }
+
+    // =====================================================================
+    //  Bảng mô phỏng thuật toán (L-08)
+    // =====================================================================
+
+    // Bản đồ hoặc vị trí đổi thì tính lại trace (trace cũ không còn đúng nữa)
+    private void updateAlgorithm(GameState state) {
+        String key = state.getGraph().getVersion() + "@" + state.getPlayer().getLocation() + "#" + state.getObjective();
+        if (key.equals(traceKey)) {
+            return;
+        }
+        traceKey = key;
+        LevelAlgorithm algorithm = state.getLevel().getAlgorithm();
+        algorithmPanel.setTrace(traceFor(state), traceTitle(state), containerKindFor(algorithm));
+    }
+
+    private void onAlgorithmStep(SearchStep step, List<Set<String>> regions) {
+        if (step == null) {
+            mapPanel.setHighlight(null, null);
+        } else {
+            mapPanel.setHighlight(new HashSet<>(step.getVisited()), step.getContainer());
+        }
+        mapPanel.setRegions(regions);
+    }
+
+    /**
+     * Trace cho bảng mô phỏng của màn đang chơi, tính từ vị trí hiện tại tới mục tiêu. Chỉ đọc state.
+     * Màn 4 khi không còn ai chờ thì chiếu BFS về Safe Zone.
+     */
+    public static SearchTrace traceFor(GameState state) {
+        String from = state.getPlayer().getLocation();
+        String to = state.getObjective();
+        switch (state.getLevel().getAlgorithm()) {
+            case DFS_BACKTRACK:
+                return DFS.traceLowestZombies(state.getGraph(), from, to);
+            case CONNECTED_COMPONENTS:
+                return DFS.traceComponents(state.getGraph());
+            case RESCUE_ORDER:
+                if (!state.getWaitingSurvivors().isEmpty()) {
+                    return RescueOrderPlanner.trace(state.getGraph(), from, turnsLeftByLocation(state));
+                }
+                return BFS.trace(state.getGraph(), from, to, RouteStrategy.EMERGENCY);
+            default:
+                return BFS.trace(state.getGraph(), from, to, RouteStrategy.EMERGENCY);
+        }
+    }
+
+    private static Map<String, Integer> turnsLeftByLocation(GameState state) {
+        Map<String, Integer> turnsLeft = new HashMap<>();
+        for (Survivor survivor : state.getWaitingSurvivors()) {
+            turnsLeft.put(survivor.getLocation(), state.turnsLeftFor(survivor));
+        }
+        return turnsLeft;
+    }
+
+    /** Loại container bảng mô phỏng hiển thị cho mỗi thuật toán. */
+    public static AlgorithmPanel.ContainerKind containerKindFor(LevelAlgorithm algorithm) {
+        switch (algorithm) {
+            case DFS_BACKTRACK:
+            case CONNECTED_COMPONENTS:
+                return AlgorithmPanel.ContainerKind.STACK;
+            case RESCUE_ORDER:
+                return AlgorithmPanel.ContainerKind.LIST;
+            default:
+                return AlgorithmPanel.ContainerKind.QUEUE;
+        }
+    }
+
+    private static String traceTitle(GameState state) {
+        String route = state.getPlayer().getLocation() + " → " + state.getObjective();
+        switch (state.getLevel().getAlgorithm()) {
+            case DFS_BACKTRACK:
+                return "DFS quay lui: " + route;
+            case CONNECTED_COMPONENTS:
+                return "DFS tìm vùng liên thông";
+            case RESCUE_ORDER:
+                return state.getWaitingSurvivors().isEmpty() ? "BFS: " + route : "Insertion Sort: thứ tự cứu";
+            default:
+                return "BFS: " + route;
+        }
     }
 
     private static String routeText(RouteResult route, String supplyStop) {
@@ -373,7 +537,7 @@ public class GameWindow extends JFrame {
         return text.toString();
     }
 
-    /** Mở game. Tham số đầu tiên (nếu có) là seed. */
+    /** Mở game ở màn hình chọn màn. Tham số đầu tiên (nếu có) là seed. */
     public static void main(String[] args) {
         long seed = DEFAULT_SEED;
         if (args.length > 0) {
@@ -381,6 +545,7 @@ public class GameWindow extends JFrame {
         }
         long chosenSeed = seed;
         GameSound.enable();
-        SwingUtilities.invokeLater(() -> new GameWindow(GameEngine.newRescueMission(chosenSeed)).setVisible(true));
+        ProgressStore progress = new ProgressStore(ProgressStore.DEFAULT_FILE);
+        SwingUtilities.invokeLater(() -> new GameWindow(progress, chosenSeed).setVisible(true));
     }
 }
