@@ -194,7 +194,7 @@ public class LevelSelectPanel extends JPanel {
     private void drawIntro(Graphics2D g, LevelDefinition level, int top) {
         int width = Math.min(820, getWidth() - 80);
         int left = (getWidth() - width) / 2;
-        UiTheme.drawFrame(g, left, top, width, 230, UiTheme.PANEL, UiTheme.BORDER);
+        UiTheme.drawFrame(g, left, top, width, 160, UiTheme.PANEL, UiTheme.BORDER);
         g.setFont(CARD_FONT);
         g.setColor(UiTheme.GOLD);
         g.drawString("MÀN " + level.getNumber() + ": " + level.getTitle().toUpperCase(), left + 20, top + 32);

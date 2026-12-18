@@ -437,8 +437,11 @@ public class GameWindow extends JFrame {
     //  Bảng mô phỏng thuật toán (L-08)
     // =====================================================================
 
-    // Bản đồ hoặc vị trí đổi thì tính lại trace (trace cũ không còn đúng nữa)
+    // Bản đồ hoặc vị trí đổi thì tính lại trace (trace cũ không còn đúng nữa). Hết ván thì giữ trace cuối.
     private void updateAlgorithm(GameState state) {
+        if (state.getPhase().isOver()) {
+            return;
+        }
         String key = state.getGraph().getVersion() + "@" + state.getPlayer().getLocation() + "#" + state.getObjective();
         if (key.equals(traceKey)) {
             return;
