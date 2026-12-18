@@ -2,9 +2,12 @@ package graph;
 
 import model.Edge;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Duyệt đồ thị theo chiều sâu (Depth-First Search) bằng đệ quy.
@@ -38,7 +41,7 @@ public class DFS {
         if (graph == null || from == null || graph.getNode(from) == null) {
             return Collections.unmodifiableSet(visited);
         }
-        visit(graph, from, visited);
+        visit(graph, from, visited, null, new ArrayList<>());
         return Collections.unmodifiableSet(visited);
     }
 
@@ -50,17 +53,98 @@ public class DFS {
         return reachableNodes(graph, from).contains(to);
     }
 
-    // Bước đệ quy: đánh dấu node hiện tại rồi đi sâu vào từng hàng xóm chưa thăm.
-    private static void visit(Graph graph, String current, Set<String> visited) {
+    /**
+     * Chia bản đồ thành các thành phần liên thông (vùng mà trong vùng đi lại được với nhau),
+     * bỏ qua road BLOCKED.
+     *
+     * <p>Cách làm: duyệt các node theo thứ tự tên; gặp node chưa thuộc vùng nào thì chạy DFS từ đó,
+     * mọi node DFS chạm tới là một vùng mới. Thời gian O(V + E) (mỗi node thăm một lần) cộng
+     * O(V log V) để sắp tên; bộ nhớ O(V).
+     *
+     * @return danh sách vùng, chỉ đọc; vùng đầu tiên chứa node có tên nhỏ nhất. Rỗng nếu graph null.
+     */
+    public static List<Set<String>> connectedComponents(Graph graph) {
+        return findComponents(graph, null);
+    }
+
+    /**
+     * Như {@link #connectedComponents} nhưng ghi lại từng bước: NEW_COMPONENT khi bắt đầu vùng mới,
+     * VISIT khi DFS vào một node (container = stack đệ quy lúc đó), BACKTRACK khi rời node, FOUND ở cuối.
+     *
+     * @return trace có {@code getResult() == null} (không tìm đường)
+     */
+    public static SearchTrace traceComponents(Graph graph) {
+        SearchTrace.Recorder recorder = new SearchTrace.Recorder();
+        findComponents(graph, recorder);
+        recorder.record(SearchStep.Kind.FOUND, null, List.of());
+        return recorder.build(null);
+    }
+
+    /**
+     * Ghi lại từng bước của DFS quay lui tìm route ít zombie nhất (cùng thuật toán với
+     * {@code RoutePlanner} LOWEST_ZOMBIES): VISIT khi push node vào stack, BACKTRACK khi pop,
+     * FOUND ở cuối với container = route tốt nhất. Xấu nhất là hàm mũ, chỉ dùng cho bản đồ nhỏ.
+     *
+     * @return trace; {@code getResult()} giống hệt {@code RoutePlanner.plan(..., LOWEST_ZOMBIES)}
+     */
+    public static SearchTrace traceLowestZombies(Graph graph, String from, String to) {
+        SearchTrace.Recorder recorder = new SearchTrace.Recorder();
+        if (graph == null || from == null || to == null
+                || graph.getNode(from) == null || graph.getNode(to) == null) {
+            recorder.record(SearchStep.Kind.FOUND, null, List.of());
+            return recorder.build(RouteResult.notFound());
+        }
+        RouteResult result = RoutePlanner.planLowestZombies(graph, from, to, recorder);
+        return recorder.build(result);
+    }
+
+    // Vòng ngoài của thuật toán tìm thành phần liên thông
+    private static List<Set<String>> findComponents(Graph graph, SearchTrace.Recorder recorder) {
+        List<Set<String>> components = new ArrayList<>();
+        if (graph == null) {
+            return Collections.unmodifiableList(components);
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        // TreeSet: thứ tự tên cố định → kết quả giống nhau mỗi lần chạy
+        for (String start : new TreeSet<>(graph.getNodeNames())) {
+            if (seen.contains(start)) {
+                continue;
+            }
+            if (recorder != null) {
+                recorder.record(SearchStep.Kind.NEW_COMPONENT, start, List.of());
+            }
+            Set<String> component = new LinkedHashSet<>();
+            visit(graph, start, component, recorder, new ArrayList<>());
+            seen.addAll(component);
+            components.add(Collections.unmodifiableSet(component));
+        }
+        return Collections.unmodifiableList(components);
+    }
+
+    /**
+     * Bước đệ quy: đánh dấu node hiện tại rồi đi sâu vào từng hàng xóm chưa thăm.
+     * {@code stack} là các node đang nằm trên stack đệ quy, chỉ dùng để ghi trace.
+     */
+    private static void visit(Graph graph, String current, Set<String> visited,
+                              SearchTrace.Recorder recorder, List<String> stack) {
         visited.add(current);
+        if (recorder != null) {
+            stack.add(current);
+            recorder.markVisited(current);
+            recorder.record(SearchStep.Kind.VISIT, current, stack);
+        }
         for (Edge edge : graph.getNeighbors(current)) {
             if (!edge.getStatus().isPassable()) {
                 continue; // road BLOCKED: không đi được
             }
             String next = edge.getDestination().getName();
             if (!visited.contains(next)) {
-                visit(graph, next, visited);
+                visit(graph, next, visited, recorder, stack);
             }
+        }
+        if (recorder != null) {
+            stack.remove(stack.size() - 1);
+            recorder.record(SearchStep.Kind.BACKTRACK, current, stack);
         }
     }
 }
