@@ -19,6 +19,8 @@ public final class AllTests {
         System.out.println();
         SupplyRouteTest.run();
         System.out.println();
+        LevelMapsTest.run();
+        System.out.println();
         InventorySorterTest.run();
         System.out.println();
         InventoryPanelTest.run();
