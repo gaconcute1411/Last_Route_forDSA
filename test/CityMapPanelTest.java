@@ -1,5 +1,8 @@
+import game.GameEngine;
 import game.GameState;
+import game.LevelCatalog;
 import game.RescueMission;
+import graph.DFS;
 import ui.CityMapPanel;
 
 import java.awt.Graphics2D;
@@ -8,6 +11,7 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /** Test cho D-04: CityMapPanel. Không mở cửa sổ: vẽ vào ảnh và giả lập cú bấm chuột bằng code. */
 public final class CityMapPanelTest {
@@ -55,6 +59,27 @@ public final class CityMapPanelTest {
         Point small = panel.screenPosition("Hospital");
         TestUtils.check("map scales with panel size", small.x < hospital.x || small.y < hospital.y);
         TestUtils.check("panel still paints after resize", paints(panel));
+        algorithmHooks();
+    }
+
+    // D-08: hook tô node đã thăm, đánh số Queue/Stack, tô vùng liên thông; vẽ được mọi màn
+    private static void algorithmHooks() {
+        CityMapPanel panel = new CityMapPanel(name -> { });
+        panel.setSize(880, 610);
+        for (int level = 1; level <= LevelCatalog.LEVEL_COUNT; level++) {
+            GameState state = GameEngine.newLevel(level, 3L).getState();
+            panel.showState(state);
+            panel.setRegions(DFS.connectedComponents(state.getGraph()));
+            panel.setHighlight(Set.of(state.getPlayer().getLocation()), List.of(state.getPlayer().getLocation()));
+            TestUtils.check("level " + level + ": map with highlights paints without errors", paints(panel));
+            TestUtils.check("level " + level + ": every node inside the panel", allInside(panel, state));
+        }
+        TestUtils.checkEquals("highlight is kept", Set.of("Hospital"), panel.getHighlighted());
+        TestUtils.checkEquals("one region on a connected map", 1, panel.getRegions().size());
+        panel.setHighlight(null, null);
+        panel.setRegions(null);
+        TestUtils.check("null clears the highlight", panel.getHighlighted().isEmpty());
+        TestUtils.check("null clears the regions", panel.getRegions().isEmpty());
     }
 
     private static boolean allInside(CityMapPanel panel, GameState state) {
