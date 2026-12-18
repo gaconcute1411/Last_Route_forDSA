@@ -3,6 +3,7 @@ package game;
 import combat.CombatAction;
 import combat.CombatEncounter;
 import combat.CombatEngine;
+import combat.CombatProfile;
 import combat.CombatResult;
 import combat.CombatSnapshot;
 import combat.EncounterRequest;
@@ -13,6 +14,7 @@ import graph.RoutePlanner;
 import graph.RouteResult;
 import item.Inventory;
 import item.Item;
+import item.ItemSpawner;
 import item.ItemType;
 import model.GamePhase;
 import model.Player;
@@ -20,6 +22,7 @@ import model.Road;
 import model.RoadStatus;
 import model.Survivor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -58,6 +61,30 @@ public class GameEngine {
         }
         this.state = state;
         this.combatEngine = combatEngine;
+    }
+
+    /**
+     * Ván mới của màn {@code level} (D-08): bản đồ, survivor, xăng, road đổi theo lượt lấy từ
+     * {@link LevelCatalog}; combat dùng {@link CombatProfile#forLevel(int)}. Kèm route gợi ý ít zombie nhất.
+     *
+     * @param level 1..5
+     * @param seed  seed cho đồ rơi và các trận combat (cùng seed → cùng ván)
+     * @throws IllegalArgumentException nếu level ngoài 1..5
+     */
+    public static GameEngine newLevel(int level, long seed) {
+        LevelDefinition definition = LevelCatalog.create(level);
+        List<Survivor> survivors = new ArrayList<>();
+        for (LevelDefinition.SurvivorSpec spec : definition.getSurvivors()) {
+            survivors.add(new Survivor(spec.getName(), spec.getLocation()));
+        }
+        GameState state = new GameState(definition, LevelCatalog.newGraph(level),
+                new Player(definition.getStart()), survivors, Inventory.starterKit(),
+                ItemSpawner.spawn(seed, definition.getLootLocations()), seed);
+        GameEngine engine = new GameEngine(state, new CombatEngine(CombatProfile.forLevel(level)));
+        engine.state.addMessage("Màn " + level + ": " + definition.getTitle() + ". Bắt đầu ở "
+                + definition.getStart() + ", tới " + definition.getSafeZone() + ".");
+        engine.planRoute(RouteObjective.LOWEST_ZOMBIES);
+        return engine;
     }
 
     /** Ván mới của mission demo, kèm route gợi ý (ít zombie nhất) tới School. */
@@ -109,15 +136,93 @@ public class GameEngine {
         return MoveOutcome.MOVED;
     }
 
-    // Tới node mới: player đi, survivor (nếu đã cứu) đi theo, rồi xét thắng và tính lại route.
+    /**
+     * Tới node mới, hết một lượt. Thứ tự xử lý:
+     * <ol>
+     *   <li>player đi, người trên xe đi theo; tăng lượt, trừ xăng;</li>
+     *   <li>tới Safe Zone thì người trên xe xuống theo thứ tự lên xe (FIFO), rồi xét thắng;</li>
+     *   <li>chưa thắng: xét hết xăng, road đổi theo lượt, survivor quá hạn chờ;</li>
+     *   <li>tính lại route trên bản đồ mới.</li>
+     * </ol>
+     */
     private void arrive(String destination) {
         state.getPlayer().moveTo(destination);
-        if (state.getSurvivor().isRescued()) {
-            state.getSurvivor().followTo(destination);
+        for (Survivor survivor : state.getVehicle()) {
+            survivor.followTo(destination);
         }
+        state.finishTurn();
         state.addMessage("Đã tới " + destination + ".");
+        unloadAtSafeZone();
         checkWin();
+        if (!state.getPhase().isOver()) {
+            checkFuel();
+        }
+        if (!state.getPhase().isOver()) {
+            applyRoadEvents();
+        }
+        if (!state.getPhase().isOver()) {
+            checkDeadlines();
+        }
         refreshRoute();
+    }
+
+    // Tới Safe Zone: lần lượt poll() hàng đợi trên xe, ai lên trước xuống trước
+    private void unloadAtSafeZone() {
+        if (!state.getPlayer().getLocation().equals(state.getLevel().getSafeZone())) {
+            return;
+        }
+        Survivor survivor = state.unloadFirst();
+        while (survivor != null) {
+            state.addMessage(survivor.getName() + " đã xuống xe an toàn ở " + state.getLevel().getSafeZone() + ".");
+            survivor = state.unloadFirst();
+        }
+        state.setPhase(phaseOutsideCombat());
+    }
+
+    private void checkFuel() {
+        if (state.hasFuelLimit() && state.getFuelLeft() == 0) {
+            lose("Hết xăng trước khi tới " + state.getLevel().getSafeZone() + ".");
+        } else if (state.hasFuelLimit()) {
+            state.addMessage("Còn " + state.getFuelLeft() + " xăng.");
+        }
+    }
+
+    /**
+     * Road đổi trạng thái theo lượt (màn 3: cầu sập, màn 5: đường xấu đi). Đổi xong dùng DFS kiểm tra
+     * player còn tới được Safe Zone không; không còn đường thì thua ngay vì không thể thắng nữa.
+     */
+    private void applyRoadEvents() {
+        boolean changed = false;
+        for (LevelDefinition.RoadEvent event : state.getLevel().getRoadEvents()) {
+            if (event.getTurn() == state.getTurn()) {
+                state.getGraph().updateRoad(event.getFrom(), event.getTo(), event.getStatus(),
+                        event.getStatus().defaultZombieCount());
+                state.addMessage(roadEventText(event));
+                changed = true;
+            }
+        }
+        String safeZone = state.getLevel().getSafeZone();
+        if (changed && !DFS.isReachable(state.getGraph(), state.getPlayer().getLocation(), safeZone)) {
+            lose("Không còn đường nào tới " + safeZone + ".");
+        }
+    }
+
+    private static String roadEventText(LevelDefinition.RoadEvent event) {
+        String road = event.getFrom() + " - " + event.getTo();
+        if (event.getStatus() == RoadStatus.BLOCKED) {
+            return "ĐƯỜNG SẬP! " + road + " không đi được nữa.";
+        }
+        return "Zombie kéo tới: " + road + " giờ là " + event.getStatus() + ".";
+    }
+
+    // Survivor chưa được đón mà đã quá hạn chờ thì thua
+    private void checkDeadlines() {
+        for (Survivor survivor : state.getWaitingSurvivors()) {
+            if (state.turnsLeftFor(survivor) < 0) {
+                lose(survivor.getName() + " ở " + survivor.getLocation() + " không chờ được nữa.");
+                return;
+            }
+        }
     }
 
     // =====================================================================
@@ -136,7 +241,7 @@ public class GameEngine {
     private EncounterRequest buildRequest(int zombieCount, int encounterNumber) {
         Inventory inventory = state.getInventory();
         int stage = STAGE_BEFORE_RESCUE;
-        if (state.getSurvivor().isRescued()) {
+        if (!state.getVehicle().isEmpty()) {
             stage = STAGE_ESCAPE;
         }
         // Không có súng thì không bắn được, dù balo còn đạn
@@ -193,9 +298,11 @@ public class GameEngine {
             lose("Bạn đã gục ngã trên đường tới " + destination + ".");
             return result;
         }
-        if (!state.getSurvivor().isAlive()) {
-            lose(state.getSurvivor().getName() + " đã không qua khỏi.");
-            return result;
+        for (Survivor survivor : state.getVehicle()) {
+            if (!survivor.isAlive()) {
+                lose(survivor.getName() + " đã không qua khỏi.");
+                return result;
+            }
         }
         state.setPhase(phaseOutsideCombat());
         state.getGraph().updateRoad(from, destination, RoadStatus.SAFE, 0);
@@ -215,8 +322,8 @@ public class GameEngine {
         Player player = state.getPlayer();
         int hpLost = Math.max(0, player.getHp() - result.getRemainingPlayerHp());
         player.setHp(result.getRemainingPlayerHp());
-        if (state.getSurvivor().isRescued()) {
-            state.getSurvivor().takeDamage(hpLost * SURVIVOR_DAMAGE_PERCENT / 100);
+        for (Survivor survivor : state.getVehicle()) {
+            survivor.takeDamage(hpLost * SURVIVOR_DAMAGE_PERCENT / 100);
         }
     }
 
@@ -262,23 +369,40 @@ public class GameEngine {
     }
 
     /**
-     * Cứu survivor khi player đứng ở School. Chỉ thành công MỘT lần; ngay sau đó ambush xảy ra
-     * (road đổi trạng thái) và route được tính lại.
+     * Đón survivor đang chờ ở vị trí hiện tại lên xe (cuối hàng đợi). Mỗi survivor chỉ được đón MỘT lần;
+     * xe đầy ({@link LevelDefinition#getVehicleCapacity()}) thì không đón được.
+     * Màn có phục kích (màn 5): ngay sau đó ambush xảy ra. Route được tính lại.
      *
-     * @return {@code true} nếu vừa cứu được
+     * @return {@code true} nếu vừa đón được
      */
     public boolean rescue() {
-        Survivor survivor = state.getSurvivor();
-        boolean atShelter = state.getPlayer().getLocation().equals(survivor.getLocation());
-        if (state.getPhase() != GamePhase.PREPARING || survivor.isRescued() || !atShelter) {
+        Survivor survivor = waitingSurvivorHere();
+        if (!canAct() || survivor == null) {
+            return false;
+        }
+        if (state.getVehicle().size() >= state.getLevel().getVehicleCapacity()) {
+            state.addMessage("Xe đã đầy, hãy đưa người về " + state.getLevel().getSafeZone() + " trước.");
             return false;
         }
         survivor.markRescued();
+        state.boardVehicle(survivor);
         state.setPhase(GamePhase.ESCORTING);
-        state.addMessage("Đã cứu " + survivor.getName() + "! Đưa " + survivor.getName() + " về " + RescueMission.SAFE_ZONE + ".");
-        triggerAmbush();
+        state.addMessage("Đã cứu " + survivor.getName() + "! Đưa " + survivor.getName() + " về "
+                + state.getLevel().getSafeZone() + ".");
+        if (state.getLevel().isAmbushAfterRescue()) {
+            triggerAmbush();
+        }
         refreshRoute();
         return true;
+    }
+
+    private Survivor waitingSurvivorHere() {
+        for (Survivor survivor : state.getWaitingSurvivors()) {
+            if (survivor.getLocation().equals(state.getPlayer().getLocation())) {
+                return survivor;
+            }
+        }
+        return null;
     }
 
     // Ambush chỉ xảy ra một lần. Sau đó dùng DFS kiểm tra còn đường thoát về Safe Zone không.
@@ -380,23 +504,39 @@ public class GameEngine {
     }
 
     private GamePhase phaseOutsideCombat() {
-        if (state.getSurvivor().isRescued()) {
+        if (!state.getVehicle().isEmpty()) {
             return GamePhase.ESCORTING;
         }
         return GamePhase.PREPARING;
     }
 
-    // Thắng khi: đang hộ tống, cả hai còn sống và cùng đứng ở Safe Zone.
+    // Thắng khi: player còn sống, đứng ở Safe Zone và MỌI survivor đã xuống xe ở đó, còn sống.
     private void checkWin() {
-        Survivor survivor = state.getSurvivor();
-        String location = state.getPlayer().getLocation();
-        if (state.getPhase() == GamePhase.ESCORTING
-                && location.equals(RescueMission.SAFE_ZONE)
-                && survivor.getLocation().equals(location)
-                && survivor.isAlive() && state.getPlayer().isAlive()) {
-            state.setPhase(GamePhase.WON);
-            state.addMessage("CHIẾN THẮNG! Cả hai đã tới " + RescueMission.SAFE_ZONE + " an toàn.");
+        String safeZone = state.getLevel().getSafeZone();
+        if (!state.getPlayer().getLocation().equals(safeZone) || !state.getPlayer().isAlive()) {
+            return;
         }
+        if (state.getDelivered().size() != state.getSurvivors().size()) {
+            return;
+        }
+        for (Survivor survivor : state.getDelivered()) {
+            if (!survivor.isAlive()) {
+                return;
+            }
+        }
+        state.setPhase(GamePhase.WON);
+        state.addMessage("CHIẾN THẮNG! Mọi người đã tới " + safeZone + " an toàn.");
+    }
+
+    /**
+     * Số sao của ván (D-09): 0 nếu chưa thắng; thắng thì 1..3 theo máu còn và số lượt,
+     * xem {@link LevelDefinition#starsFor(int, int)}.
+     */
+    public int getStars() {
+        if (state.getPhase() != GamePhase.WON) {
+            return 0;
+        }
+        return state.getLevel().starsFor(state.getPlayer().getHp(), state.getTurn());
     }
 
     private void lose(String reason) {
