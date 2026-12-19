@@ -82,16 +82,16 @@ Mỗi màn bắt người chơi dùng một ý DSA và có bảng mô phỏng th
 | ID | Người | Task / kết quả cần có | Phụ thuộc | Status |
 |---|---|---|---|---|
 | D-07 | Đức | Đưa bản làm lại UI/combat/âm thanh lên `main` | — | DONE |
-| L-06 | Long | `LevelMaps.level1()..level4()` + thứ tự cầu sập màn 3 | — | IN REVIEW |
-| L-07 | Long | `SearchStep`, `SearchTrace`, `BFS.trace`, `DFS.traceLowestZombies`, `DFS.connectedComponents`, `DFS.traceComponents` | — | IN REVIEW |
+| L-06 | Long | `LevelMaps.level1()..level4()` + thứ tự cầu sập màn 3 | — | DONE |
+| L-07 | Long | `SearchStep`, `SearchTrace`, `BFS.trace`, `DFS.traceLowestZombies`, `DFS.connectedComponents`, `DFS.traceComponents` | — | DONE |
 | P-06 | Phú | `CombatProfile` cho 5 màn | — | DONE |
 | P-07 | Phú | HUD: 5 zombie sắp vào (`spawnQueue`) và 3 con gần nhất | D-07 | DONE |
-| L-09 | Long | `RescueOrderPlanner` (Insertion Sort, trace đổi chỗ), đồ rơi theo màn, `DSA_BIGO.md` | L-06 | IN REVIEW |
-| D-08 | Đức | `LevelDefinition`, `LevelCatalog`, `GameEngine.newLevel`, xăng/lượt/road đổi theo lượt, xe FIFO, hook tô bản đồ | D-07 | IN REVIEW |
-| L-08 | Long | `AlgorithmPanel`: Bước tiếp / Tự chạy / Làm lại, hiện Queue/Stack | L-07, D-08 | IN REVIEW |
-| P-08 | Phú | Ban đêm (màn 3), boss (màn 5) | P-06, P-07 | IN REVIEW |
-| P-09 | Phú | Test 5 profile, `CombatTestRunner` vào `test/`, `DSA_COMBAT.md` | P-08 | IN REVIEW |
-| D-09 | Đức | Màn hình chọn màn, sao 1–3, lưu tiến độ (`Properties`), thẻ giới thiệu DSA, ghép L-08 + P-07/P-08 | D-08, L-08, P-08 | IN REVIEW |
+| L-09 | Long | `RescueOrderPlanner` (Insertion Sort, trace đổi chỗ), đồ rơi theo màn, `DSA_BIGO.md` | L-06 | DONE |
+| D-08 | Đức | `LevelDefinition`, `LevelCatalog`, `GameEngine.newLevel`, xăng/lượt/road đổi theo lượt, xe FIFO, hook tô bản đồ | D-07 | DONE |
+| L-08 | Long | `AlgorithmPanel`: Bước tiếp / Tự chạy / Làm lại, hiện Queue/Stack | L-07, D-08 | DONE |
+| P-08 | Phú | Ban đêm (màn 3), boss (màn 5) | P-06, P-07 | DONE |
+| P-09 | Phú | Test 5 profile, `CombatTestRunner` vào `test/`, `DSA_COMBAT.md` | P-08 | DONE |
+| D-09 | Đức | Màn hình chọn màn, sao 1–3, lưu tiến độ (`Properties`), thẻ giới thiệu DSA, ghép L-08 + P-07/P-08 | D-08, L-08, P-08 | DONE |
 
 **Mốc M4:** Clone mới → build → test → chọn màn 1 chơi tới màn 5; mỗi màn xem được thuật toán chạy từng bước.
 
