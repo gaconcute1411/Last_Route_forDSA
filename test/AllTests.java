@@ -44,6 +44,8 @@ public final class AllTests {
         System.out.println();
         MissionTest.run();
         System.out.println();
+        LevelTest.run();
+        System.out.println();
         GameWindowTest.run();
         System.out.println();
         CombatTargetTest.run();
