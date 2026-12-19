@@ -27,6 +27,8 @@ Chưa kiểm tra: chơi tay trọn mission trên cửa sổ game, và chạy `pl
 
 ## Điểm cần sửa
 
+> **Cập nhật 2026-12-19:** R3 Đức đã sửa (Javadoc của `Road.update`). R1, R2, R4 đã sửa trên branch `fix/R1-R2-review`, có test trong `test/ReviewFixesTest.java`, chờ Đức review rồi merge.
+
 ### R1. Nhặt đồ khi balo đầy: báo đã nhặt nhưng đồ bị mất (trung bình)
 
 **File:** `src/game/GameEngine.java`, hàm `pickup()`
