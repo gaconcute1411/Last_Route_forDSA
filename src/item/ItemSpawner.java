@@ -5,7 +5,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Sinh vật phẩm cho các địa điểm khi bắt đầu lượt chơi.
@@ -36,10 +38,11 @@ public final class ItemSpawner {
     // thứ tự gọi rng có thể khác nhau → cùng seed nhưng khác kết quả.
     private static final Map<String, LootProfile> PROFILES = new TreeMap<>();
 
-    static {
-        ItemType[] common = {ItemType.AMMO, ItemType.MEDKIT, ItemType.KNIFE};
-        int[] commonWeights = {50, 30, 20};
+    /** Bảng đồ rơi chung: dùng cho địa điểm không có bảng riêng (ví dụ địa điểm của màn 1–4). */
+    private static final LootProfile COMMON = new LootProfile(List.of(),
+            new ItemType[]{ItemType.AMMO, ItemType.MEDKIT, ItemType.KNIFE}, new int[]{50, 30, 20}, 1);
 
+    static {
         PROFILES.put("Store", new LootProfile(
                 List.of(new Item(ItemType.AMMO, 10)),
                 new ItemType[]{ItemType.AMMO, ItemType.MEDKIT, ItemType.BOMB, ItemType.SERUM},
@@ -52,9 +55,9 @@ public final class ItemSpawner {
                 List.of(new Item(ItemType.MEDKIT, 1)),
                 new ItemType[]{ItemType.MEDKIT, ItemType.SERUM, ItemType.AMMO},
                 new int[]{50, 40, 10}, 1));
-        PROFILES.put("Apartment", new LootProfile(List.of(), common, commonWeights, 1));
-        PROFILES.put("Factory", new LootProfile(List.of(), common, commonWeights, 1));
-        PROFILES.put("Harbor", new LootProfile(List.of(), common, commonWeights, 1));
+        PROFILES.put("Apartment", COMMON);
+        PROFILES.put("Factory", COMMON);
+        PROFILES.put("Harbor", COMMON);
     }
 
     /** Số đạn một lần quay trúng AMMO: từ MIN đến MAX. Các loại khác mỗi lần 1 món. */
@@ -70,10 +73,33 @@ public final class ItemSpawner {
      * O(P * R * k): P địa điểm, R lần quay, k loại trong bảng (đều rất nhỏ).
      */
     public static LootMap spawn(long seed) {
+        return spawn(seed, lootLocations());
+    }
+
+    /**
+     * Sinh đồ cho các địa điểm được chỉ định (L-09: mỗi màn có danh sách điểm rơi đồ riêng).
+     * Địa điểm có bảng riêng (Store, Police, Hospital...) dùng bảng đó; địa điểm khác dùng bảng chung.
+     * Địa điểm được xét theo thứ tự tên nên cùng seed + cùng danh sách luôn cho cùng kết quả.
+     * O(P * R * k).
+     *
+     * @throws IllegalArgumentException nếu {@code locations} null hoặc chứa null
+     */
+    public static LootMap spawn(long seed, List<String> locations) {
+        if (locations == null) {
+            throw new IllegalArgumentException("locations không được null");
+        }
+        Set<String> sortedLocations = new TreeSet<>();
+        for (String location : locations) {
+            if (location == null) {
+                throw new IllegalArgumentException("Tên địa điểm không được null");
+            }
+            sortedLocations.add(location);
+        }
         Random rng = new Random(seed);
         Map<String, List<Item>> loot = new TreeMap<>();
-        for (Map.Entry<String, LootProfile> entry : PROFILES.entrySet()) {
-            loot.put(entry.getKey(), rollLocation(entry.getValue(), rng));
+        for (String location : sortedLocations) {
+            LootProfile profile = PROFILES.getOrDefault(location, COMMON);
+            loot.put(location, rollLocation(profile, rng));
         }
         return new LootMap(loot);
     }

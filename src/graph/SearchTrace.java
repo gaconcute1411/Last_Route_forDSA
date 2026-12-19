@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * Toàn bộ các bước của một lần chạy thuật toán + kết quả cuối (L-07). Chỉ đọc.
  *
- * <p>Tạo bằng các hàm {@code trace} của {@link BFS} và {@link DFS}.
+ * <p>Tạo bằng các hàm {@code trace} của {@link BFS}, {@link DFS} và {@link RescueOrderPlanner}.
  * Bộ nhớ O(S * V): S bước, mỗi bước chụp lại container và tập đã thăm (V node).
  * Chỉ dùng cho bản đồ nhỏ của game để mô phỏng.
  */
