@@ -23,6 +23,8 @@ public final class AllTests {
         System.out.println();
         LevelMapsTest.run();
         System.out.println();
+        SearchTraceTest.run();
+        System.out.println();
         InventorySorterTest.run();
         System.out.println();
         InventoryPanelTest.run();

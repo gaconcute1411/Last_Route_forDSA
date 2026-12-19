@@ -109,24 +109,52 @@ public final class RoutePlanner {
         int bestZombies = 0;
         int explored = 0;                              // số bước đã thăm
         boolean stoppedEarly = false;                  // true nếu chạm MAX_EXPLORED
+        final SearchTrace.Recorder recorder;           // null = không ghi bước (chạy bình thường)
 
-        Search(Graph graph, String target) {
+        Search(Graph graph, String target, SearchTrace.Recorder recorder) {
             this.graph = graph;
             this.target = target;
+            this.recorder = recorder;
+        }
+
+        // Ghi một bước với container = path hiện tại (chính là stack của DFS, đáy ở chỉ số 0)
+        void record(SearchStep.Kind kind, String node) {
+            if (recorder != null) {
+                if (kind == SearchStep.Kind.VISIT) {
+                    recorder.markVisited(node);
+                }
+                recorder.record(kind, node, path);
+            }
         }
     }
 
     private static RouteResult planLowestZombies(Graph graph, String from, String to) {
-        Search search = new Search(graph, to);
+        return planLowestZombies(graph, from, to, null);
+    }
+
+    /**
+     * DFS quay lui tìm route ít zombie nhất; {@code recorder} khác null thì ghi lại các bước
+     * VISIT (push), BACKTRACK (pop) và FOUND (cuối cùng). Dùng chung cho {@link #plan} và
+     * {@link DFS#traceLowestZombies}, để mô phỏng chạy ĐÚNG thuật toán của game.
+     * Tên địa điểm phải hợp lệ (hàm gọi đã kiểm tra).
+     */
+    static RouteResult planLowestZombies(Graph graph, String from, String to, SearchTrace.Recorder recorder) {
+        Search search = new Search(graph, to, recorder);
         search.path.add(from);
         search.onPath.add(from);
+        search.record(SearchStep.Kind.VISIT, from);
         backtrack(search, from, 0);
 
         boolean complete = !search.stoppedEarly;
-        if (search.bestPath == null) {
-            return RouteResult.notFound(complete);
+        RouteResult result = RouteResult.notFound(complete);
+        if (search.bestPath != null) {
+            result = RouteEvaluator.evaluate(graph, search.bestPath, complete);
         }
-        return RouteEvaluator.evaluate(graph, search.bestPath, complete);
+        String found = search.bestPath == null ? null : to;
+        if (recorder != null) {
+            recorder.record(SearchStep.Kind.FOUND, found, result.getNodeIds());
+        }
+        return result;
     }
 
     /**
@@ -169,9 +197,11 @@ public final class RoutePlanner {
 
             search.path.add(next);
             search.onPath.add(next);
+            search.record(SearchStep.Kind.VISIT, next);
             backtrack(search, next, newZombies);
             search.path.remove(search.path.size() - 1); // quay lui
             search.onPath.remove(next);
+            search.record(SearchStep.Kind.BACKTRACK, next);
 
             if (search.stoppedEarly) {
                 return;
