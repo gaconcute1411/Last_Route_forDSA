@@ -40,6 +40,8 @@ public final class AllTests {
         System.out.println();
         CityMapPanelTest.run();
         System.out.println();
+        AlgorithmPanelTest.run();
+        System.out.println();
         GameEngineTest.run();
         System.out.println();
         MissionTest.run();
