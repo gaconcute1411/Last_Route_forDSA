@@ -260,7 +260,7 @@ public class AlgorithmPanel extends JPanel {
         g.setFont(BOX_FONT);
         g.setColor(UiTheme.TEXT_DIM);
         g.drawString(containerLabel(), x, y + 16);
-        int left = x + 64;
+        int left = x + 86;
         int maxBoxes = Math.max(1, (getWidth() - left - 12) / (BOX_WIDTH + 4));
         FontMetrics metrics = g.getFontMetrics();
         for (int i = 0; i < items.size() && i < maxBoxes; i++) {

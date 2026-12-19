@@ -91,3 +91,6 @@ Long phải **đọc hiểu và thuyết trình lại** mọi dòng code. Thứ 
 - [x] L-04: `RoutePlanner.planViaSupply`, `InventorySorter` + `SortOrder` (Insertion Sort), `InventoryPanel` — 174/174 pass
   - [x] Vẽ route ghé tiếp tế lên bản đồ: `GameWindow.routeToShow(...)` gọi `planViaSupply`, rồi `CityMapPanel.setRoute(...)`.
 - [x] L-05: `SupplyRouteTest`, `InventorySorterTest`, `InventoryPanelTest`, `docs/DSA_BIGO.md`
+- [x] L-06..L-09 (chế độ 5 màn): `LevelMaps`, `SearchStep`/`SearchTrace` + `BFS.trace`/`DFS.trace*`/`DFS.connectedComponents`,
+  `RescueOrderPlanner`, `ItemSpawner.spawn(seed, locations)`, `ui/AlgorithmPanel` — 710/710 pass
+  - `BFS.findRoute`/`BFS.trace` dùng chung hàm `search`; `RoutePlanner` LOWEST_ZOMBIES/`DFS.traceLowestZombies` dùng chung hàm quay lui (recorder null = không ghi bước).

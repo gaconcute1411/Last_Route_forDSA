@@ -38,7 +38,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 | D-01 | Đức | Chốt JDK, build/test và API contracts (`README`, `docs/ARCHITECTURE_CONTRACTS.md`) | — | IN REVIEW |
 | D-02 | Đức | Shared mutable `Road`, cập nhật hai chiều, `graphVersion` và tests | D-01 | IN REVIEW |
 | L-01 | Long | BFS regression tests; DFS traversal + connectivity | API Graph | DONE |
-| P-01 | Phú | `Zombie`, `ZombieType`, `CombatEncounter`, combat contracts | D-01 | TODO |
+| P-01 | Phú | `Zombie`, `ZombieType`, `CombatEncounter`, combat contracts | D-01 | DONE |
 
 **Mốc M0:** Build chạy; Sample Map cũ không hỏng; thay đổi road đồng bộ hai chiều; 3 người thống nhất API.
 
@@ -49,7 +49,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 | D-03 | Đức | `GameState`, `Player`, 1 `Survivor`, rescue/ambush event | D-02 | IN REVIEW |
 | L-02 | Long | DFS simple paths, risk score, BFS vs safest route, tests | D-02, L-01 | DONE |
 | L-03 | Long | Item/Inventory, seeded random, pickup một lần, tests | GameState API | DONE |
-| P-02 | Phú | `CombatEngine`: HP, damage, ammo, Walker/Runner/Tank, tests | P-01, Inventory API | TODO |
+| P-02 | Phú | `CombatEngine`: HP, damage, ammo, Walker/Runner/Tank, tests | P-01, Inventory API | DONE |
 
 **Mốc M1:** Có thể kiểm thử Graph, route, item pickup, combat độc lập, chưa cần GUI.
 
@@ -60,8 +60,8 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 | D-04 | Đức | Java Swing/Java2D City Map + ambush warning | D-03, L-02 | IN REVIEW |
 | D-05 | Đức | `GameEngine`: move, rescue, encounter, win/lose | D-03, L-02, L-03, P-02 | IN REVIEW |
 | L-04 | Long | Supply Route, Insertion Sort, Inventory UI, route overlay | L-02, L-03, Map UI API | DONE |
-| P-03 | Phú | Zombie chase/attack, Noise, finite waves, NORMAL difficulty | P-02 | TODO |
-| P-04 | Phú | Combat View 2.5D, controls, HUD/zombie counter | P-02, P-03 | TODO |
+| P-03 | Phú | Zombie chase/attack, Noise, finite waves, NORMAL difficulty | P-02 | DONE |
+| P-04 | Phú | Combat View 2.5D, controls, HUD/zombie counter | P-02, P-03 | DONE |
 
 **Mốc M2:** Đi được từ Map View đến rescue, đường thay đổi, gặp zombie và chiến đấu trở lại Map View.
 
@@ -71,9 +71,29 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 |---|---|---|---|---|
 | D-06 | Đức | Tích hợp end-to-end, build/run, README, win/lose tests, review PR | M2 | IN REVIEW |
 | L-05 | Long | Route/Item tests, giải thích DSA + Big-O | L-04 | DONE |
-| P-05 | Phú | Combat tests, cân bằng NORMAL, pause/noise/HP/counter | P-04 | TODO |
+| P-05 | Phú | Combat tests, cân bằng NORMAL, pause/noise/HP/counter | P-04 | DONE |
 
 **Mốc M3:** Clone mới → build → test → chạy trọn một mission, không crash.
+
+### Sprint 4 — Chế độ 5 màn
+
+Mỗi màn bắt người chơi dùng một ý DSA và có bảng mô phỏng thuật toán chạy từng bước. Interface chốt: `docs/ARCHITECTURE_CONTRACTS.md` §8b.
+
+| ID | Người | Task / kết quả cần có | Phụ thuộc | Status |
+|---|---|---|---|---|
+| D-07 | Đức | Đưa bản làm lại UI/combat/âm thanh lên `main` | — | DONE |
+| L-06 | Long | `LevelMaps.level1()..level4()` + thứ tự cầu sập màn 3 | — | IN REVIEW |
+| L-07 | Long | `SearchStep`, `SearchTrace`, `BFS.trace`, `DFS.traceLowestZombies`, `DFS.connectedComponents`, `DFS.traceComponents` | — | IN REVIEW |
+| P-06 | Phú | `CombatProfile` cho 5 màn | — | DONE |
+| P-07 | Phú | HUD: 5 zombie sắp vào (`spawnQueue`) và 3 con gần nhất | D-07 | DONE |
+| L-09 | Long | `RescueOrderPlanner` (Insertion Sort, trace đổi chỗ), đồ rơi theo màn, `DSA_BIGO.md` | L-06 | IN REVIEW |
+| D-08 | Đức | `LevelDefinition`, `LevelCatalog`, `GameEngine.newLevel`, xăng/lượt/road đổi theo lượt, xe FIFO, hook tô bản đồ | D-07 | IN REVIEW |
+| L-08 | Long | `AlgorithmPanel`: Bước tiếp / Tự chạy / Làm lại, hiện Queue/Stack | L-07, D-08 | IN REVIEW |
+| P-08 | Phú | Ban đêm (màn 3), boss (màn 5) | P-06, P-07 | IN REVIEW |
+| P-09 | Phú | Test 5 profile, `CombatTestRunner` vào `test/`, `DSA_COMBAT.md` | P-08 | IN REVIEW |
+| D-09 | Đức | Màn hình chọn màn, sao 1–3, lưu tiến độ (`Properties`), thẻ giới thiệu DSA, ghép L-08 + P-07/P-08 | D-08, L-08, P-08 | IN REVIEW |
+
+**Mốc M4:** Clone mới → build → test → chọn màn 1 chơi tới màn 5; mỗi màn xem được thuật toán chạy từng bước.
 
 ## 4. Quy ước tích hợp bắt buộc
 
@@ -91,4 +111,4 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 4. PR được ít nhất 1 người khác review; PR của Đức do Long hoặc Phú review. Đức phụ trách merge và giữ `main` build được.
 5. Chỉ đánh dấu **DONE** khi code đã merge, test/build thực sự pass, API tương thích và Issue/Project đã cập nhật.
 
-**Smoke tests cuối dự án:** Map vẫn có 13 nodes/22 roads; BFS cũ không lỗi; road đổi hai chiều; rescue chỉ xảy ra một lần; không đi qua BLOCKED; item nhặt một lần; zombie chase/attack + Noise đúng; counter giảm khi zombie chết; pause dừng combat; chỉ thắng khi cả hai về Stadium an toàn.
+**Smoke tests cuối dự án:** Map vẫn có 13 nodes/22 roads; BFS cũ không lỗi; road đổi hai chiều; rescue chỉ xảy ra một lần; không đi qua BLOCKED; item nhặt một lần; zombie chase/attack + Noise đúng; counter giảm khi zombie chết; pause dừng combat; chỉ thắng khi cả hai về Stadium an toàn; 5 màn mở lần lượt, mô phỏng khớp route của game.

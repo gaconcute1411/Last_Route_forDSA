@@ -44,6 +44,9 @@ Khi cần đổi signature, sửa tài liệu này trong cùng PR với code/tes
 
 `model/Player`, `model/Survivor`, `model/GamePhase` và các dữ liệu giao tiếp giữa modules do **Đức chốt schema**, Long/Phú góp ý trước khi khóa contract.
 
+File mới của chế độ 5 màn giữ cùng ranh giới: Long sở hữu `graph/LevelMaps`, `graph/SearchStep`, `graph/SearchTrace`,
+`graph/RescueOrderPlanner`, `ui/AlgorithmPanel`; Đức sở hữu `game/Level*`, `game/ProgressStore`, `ui/LevelSelectPanel`.
+
 ## 4. Graph và Shared Road (Đức: D-02)
 
 Giữ nguyên các API đã có để không phá code cũ:
@@ -217,6 +220,43 @@ CityMapPanel / InventoryPanel
 3. **Đức** vào road zombie → tạo `EncounterRequest` cho Phú; `CombatEngine` xử lý và trả snapshot/result.
 4. **Đức** chỉ hoàn tất việc di chuyển khi combat kết thúc thành công; nếu thua thì mission LOST.
 5. **UI** không được gọi trực tiếp `Graph.updateRoad()` hay sửa HP/zombie/item.
+
+## 8b. Chế độ 5 màn (L-06..L-09, P-06..P-09, D-07..D-09)
+
+```java
+// Long (graph/) - chỉ đọc Graph
+Graph LevelMaps.level1();  // ... level4(); màn 5 = SampleMaps.createRescueDemo()
+List<String[]> LevelMaps.level3BridgeOrder();            // thứ tự cầu sập {from, to}
+SearchTrace BFS.trace(Graph graph, String from, String to, RouteStrategy strategy);
+SearchTrace DFS.traceLowestZombies(Graph graph, String from, String to);
+List<Set<String>> DFS.connectedComponents(Graph graph);  // bỏ road BLOCKED
+SearchTrace DFS.traceComponents(Graph graph);
+List<String> RescueOrderPlanner.order(Graph graph, String start, Map<String, Integer> turnsLeftByLocation);
+SearchTrace RescueOrderPlanner.trace(Graph graph, String start, Map<String, Integer> turnsLeftByLocation);
+LootMap ItemSpawner.spawn(long seed, List<String> locations);
+
+// SearchTrace: List<SearchStep> getSteps(); RouteResult getResult();  // null với traceComponents / sắp xếp
+// SearchStep: Kind getKind()  // ENQUEUE, VISIT, BACKTRACK, NEW_COMPONENT, SWAP, FOUND
+//             String getNode(); List<String> getContainer(); List<String> getVisited();
+
+// Phú (combat/) - không biết khái niệm màn
+CombatProfile CombatProfile.forLevel(int level);   // 1..5
+new CombatEngine(CombatProfile profile);           // GameEngine tạo CombatEngine theo hồ sơ của màn
+
+// Đức (game/, ui/)
+GameEngine GameEngine.newLevel(int level, long seed);
+int GameEngine.getStars();                          // 0 nếu chưa thắng, 1..3 khi thắng
+LevelDefinition LevelCatalog.create(int level);     // luật màn: xăng, survivor + hạn chờ, sức chứa xe, road đổi theo lượt
+void CityMapPanel.setHighlight(Set<String> visited, List<String> container);
+void CityMapPanel.setRegions(List<Set<String>> components);
+```
+
+- `BFS.findRoute` và `BFS.trace` dùng chung một hàm; `RoutePlanner` LOWEST_ZOMBIES và `DFS.traceLowestZombies` dùng chung
+  hàm quay lui, nên mô phỏng luôn khớp với route của game.
+- Xe chở survivor là `Queue` (`ArrayDeque`) trong `GameState`: tới Safe Zone thì `poll()` lần lượt, ai lên trước xuống trước.
+- Màn 5 có boss: `GameEngine` chỉ dùng hồ sơ có boss cho trận trên road vào Safe Zone khi đang chở survivor (wave cuối);
+  các trận khác dùng cùng hồ sơ nhưng tắt boss.
+- `GameEngine.newRescueMission(seed)` giữ nguyên mission demo cũ (không road đổi theo lượt, combat NORMAL) cho test hồi quy.
 
 ## 9. Quy tắc thay đổi API và kiểm thử
 

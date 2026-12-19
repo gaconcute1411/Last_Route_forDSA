@@ -33,6 +33,7 @@ public final class LevelTest {
         level4FifoVehicle();
         vehicleCapacity();
         level5RoadsChangeByTurn();
+        level5BossOnlyOnFinalWave();
         classicMissionUnchanged();
     }
 
@@ -51,6 +52,10 @@ public final class LevelTest {
         TestUtils.checkEquals("level 3 shows components", LevelAlgorithm.CONNECTED_COMPONENTS,
                 LevelCatalog.create(3).getAlgorithm());
         TestUtils.checkEquals("level 1 fuel = fewest roads + 1", 4, LevelCatalog.create(1).getFuel());
+        TestUtils.checkEquals("level 1 suggests the BFS route (fewest roads)", 3,
+                GameEngine.newLevel(1, 1L).getState().getCurrentRoute().getHops());
+        TestUtils.checkEquals("level 4 suggests the shortest way to the most urgent survivor",
+                List.of("Garage", "Pool", "Cinema"), GameEngine.newLevel(4, 1L).getState().getCurrentRoute().getNodeIds());
         TestUtils.check("level 0 is rejected", throwsIllegalArgument(() -> GameEngine.newLevel(0, 1L)));
         TestUtils.check("level 6 is rejected", throwsIllegalArgument(() -> LevelCatalog.create(6)));
     }
@@ -201,14 +206,36 @@ public final class LevelTest {
         }
         long before = graph.getVersion();
         engine.move("Hospital");
-        TestUtils.checkEquals("level 5: Highway-Stadium turns INFESTED after turn 4", RoadStatus.INFESTED,
-                graph.getRoad("Highway", "Stadium").getStatus());
+        TestUtils.checkEquals("level 5: Police-Highway turns DANGEROUS after turn 4", RoadStatus.DANGEROUS,
+                graph.getRoad("Police", "Highway").getStatus());
         TestUtils.checkEquals("level 5: map version went up", before + 1, graph.getVersion());
         TestUtils.checkEquals("level 5: route re-planned on the new map", graph.getVersion(),
                 state.getCurrentRoute().getGraphVersion());
         engine.move("Factory");
         TestUtils.checkEquals("level 5: Apartment-Police blocked after turn 5", RoadStatus.BLOCKED,
                 graph.getRoad("Apartment", "Police").getStatus());
+    }
+
+    // Màn 5: boss chỉ ở wave cuối (road vào Stadium khi đang chở Mai), các trận khác không có boss
+    private static void level5BossOnlyOnFinalWave() {
+        GameEngine engine = GameEngine.newLevel(5, 1L);
+        engine.move("Store");
+        TestUtils.check("level 5: first fight has no boss", !engine.getCombatEngine().getProfile().hasBoss());
+        GameEngineTest.fightToTheEnd(engine);
+        engine.finishEncounter();
+        engine.pickup();
+        for (String step : List.of("Apartment", "Police", "Highway", "School")) {
+            GameEngineTest.moveAndFight(engine, step);
+        }
+        TestUtils.check("level 5: rescued Mai", engine.rescue());
+        engine.move("Highway");
+        TestUtils.check("level 5: escape fight away from Stadium has no boss",
+                !engine.getCombatEngine().getProfile().hasBoss());
+        GameEngineTest.fightToTheEnd(engine);
+        engine.finishEncounter();
+        engine.move("Stadium");
+        TestUtils.check("level 5: road into Stadium with Mai is the boss wave",
+                engine.getCombatEngine().getProfile().hasBoss());
     }
 
     private static void classicMissionUnchanged() {

@@ -50,6 +50,8 @@ public final class AllTests {
         System.out.println();
         GameWindowTest.run();
         System.out.println();
+        LevelSelectTest.run();
+        System.out.println();
         CombatTargetTest.run();
         System.out.println();
         CombatMoveTest.run();
