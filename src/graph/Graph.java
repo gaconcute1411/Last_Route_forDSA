@@ -158,13 +158,4 @@ public class Graph {
     public long getVersion() {
         return version;
     }
-
-    public void printMap() {
-        for (String name : adjacencyList.keySet()) {
-            System.out.println(name);
-            for (Edge e : adjacencyList.get(name)) {
-                System.out.println("  " + e);
-            }
-        }
-    }
 }
