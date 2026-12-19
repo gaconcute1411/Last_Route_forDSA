@@ -377,8 +377,9 @@ public class GameEngine {
 
     /**
      * Nhặt hết đồ tại vị trí hiện tại. Mỗi địa điểm chỉ nhặt được một lần (LootMap đảm bảo).
+     * Balo đầy loại nào thì phần thừa của loại đó bị bỏ lại, và thông báo ghi rõ phần bỏ lại.
      *
-     * @return đồ vừa nhặt; rỗng nếu không có, đã nhặt rồi, hoặc không được hành động lúc này
+     * @return đồ thật sự đã cất vào balo; rỗng nếu không có, đã nhặt rồi, hoặc không được hành động lúc này
      */
     public List<Item> pickup() {
         if (!canAct()) {
@@ -386,15 +387,34 @@ public class GameEngine {
         }
         String location = state.getPlayer().getLocation();
         List<Item> loot = state.getLootMap().collect(location);
-        for (Item item : loot) {
-            state.getInventory().add(item);
-        }
         if (loot.isEmpty()) {
             state.addMessage("Không còn gì để nhặt ở " + location + ".");
-        } else {
-            state.addMessage("Nhặt được " + loot + " ở " + location + ".");
+            return List.of();
         }
-        return loot;
+        List<Item> stored = new ArrayList<>();
+        List<Item> leftOver = new ArrayList<>();
+        for (Item item : loot) {
+            storeItem(item, stored, leftOver);
+        }
+        String message = "Nhặt được " + stored + " ở " + location + ".";
+        if (!leftOver.isEmpty()) {
+            message += " Balo đầy, bỏ lại " + leftOver + ".";
+        }
+        state.addMessage(message);
+        return List.copyOf(stored);
+    }
+
+    // Balo chỉ chứa tới maxStack mỗi loại: cất phần vừa chỗ, phần thừa ghi vào leftOver.
+    private void storeItem(Item item, List<Item> stored, List<Item> leftOver) {
+        Inventory inventory = state.getInventory();
+        int fits = Math.min(item.getQuantity(), inventory.spaceFor(item.getType()));
+        if (fits > 0) {
+            inventory.add(new Item(item.getType(), fits));
+            stored.add(new Item(item.getType(), fits));
+        }
+        if (fits < item.getQuantity()) {
+            leftOver.add(new Item(item.getType(), item.getQuantity() - fits));
+        }
     }
 
     /**

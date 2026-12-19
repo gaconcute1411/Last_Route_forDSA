@@ -61,6 +61,7 @@ public final class AllTests {
         TestUtils.check("CombatTestRunner scenarios pass", CombatTestRunner.run());
         System.out.println();
         CombatProfileTest.run();
+        ReviewFixesTest.run();
 
         if (!TestUtils.summary()) {
             System.exit(1);
