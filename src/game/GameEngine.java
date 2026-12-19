@@ -474,7 +474,11 @@ public class GameEngine {
      * @return {@code true} nếu đã dùng
      */
     public boolean useItem(ItemType type) {
-        if (!canAct() || type != ItemType.MEDKIT) {
+        if (!canAct()) {
+            state.addMessage("Không dùng đồ được lúc này.");
+            return false;
+        }
+        if (type != ItemType.MEDKIT) {
             state.addMessage("Món này chỉ dùng được trong combat.");
             return false;
         }

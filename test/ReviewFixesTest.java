@@ -14,6 +14,7 @@ public final class ReviewFixesTest {
     public static void run() {
         System.out.println("ReviewFixesTest");
         pickupWithFullBackpack();
+        useItemMessages();
     }
 
     // R1: đã có 1 súng (tối đa 1) mà Police có thêm súng -> chỉ cất đạn, báo bỏ lại súng
@@ -34,6 +35,19 @@ public final class ReviewFixesTest {
         TestUtils.check("R1: message does not claim the gun was picked up",
                 !lastMessage(state).startsWith("Nhặt được [GUN"));
         TestUtils.check("R1: picking up again gives nothing", engine.pickup().isEmpty());
+    }
+
+    // R2: đang combat thì không được báo "chỉ dùng được trong combat"
+    private static void useItemMessages() {
+        GameEngine engine = GameEngine.newRescueMission(42);
+        TestUtils.check("R2: ammo outside combat is refused", !engine.useItem(ItemType.AMMO));
+        TestUtils.checkEquals("R2: ammo outside combat message",
+                "Món này chỉ dùng được trong combat.", lastMessage(engine.getState()));
+
+        engine.move("Store"); // road có zombie -> vào combat
+        TestUtils.check("R2: medkit is refused during combat", !engine.useItem(ItemType.MEDKIT));
+        TestUtils.checkEquals("R2: combat message no longer contradicts itself",
+                "Không dùng đồ được lúc này.", lastMessage(engine.getState()));
     }
 
     static String lastMessage(GameState state) {
