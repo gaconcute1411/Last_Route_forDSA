@@ -231,7 +231,7 @@ public class GameState {
     /**
      * Địa điểm mục tiêu tiếp theo. Xe còn chỗ và còn người chờ: tới người đứng đầu thứ tự cứu
      * ({@link RescueOrderPlanner}, khẩn nhất rồi gần nhất). Ngược lại: về Safe Zone.
-     * Màn 5: School khi chưa cứu Mai, Stadium khi đang hộ tống.
+     * Mission demo: School khi chưa cứu Mai, Stadium khi đang hộ tống.
      */
     public String getObjective() {
         List<Survivor> waiting = getWaitingSurvivors();
