@@ -29,8 +29,8 @@ Mục tiêu học thuật: **áp dụng cấu trúc dữ liệu và giải thu�
 | Sắp xếp inventory | Insertion Sort |
 | AI zombie | Máy trạng thái hữu hạn (FSM) |
 | Mô phỏng thuật toán từng bước (3 màn) | Ghi lại trạng thái Queue/Stack sau mỗi bước (`SearchTrace`) |
-| Màn 4: cứu ai trước | Insertion Sort theo hạn chờ rồi số road (BFS) |
-| Màn 4: xe chở survivor | Queue (FIFO): ai lên trước xuống trước |
+| Màn 3: cứu ai trước | Insertion Sort theo hạn chờ rồi số road (BFS) |
+| Màn 3: xe chở survivor | Queue (FIFO): ai lên trước xuống trước |
 | HUD: 3 zombie gần nhất | `PriorityQueue` (min-heap) theo khoảng cách |
 
 ---
