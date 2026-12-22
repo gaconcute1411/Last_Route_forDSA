@@ -5,14 +5,12 @@ import graph.LevelMaps;
 import graph.RouteStrategy;
 import graph.SearchStep;
 import graph.SearchTrace;
-import model.RoadStatus;
 import ui.AlgorithmPanel;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /** Test cho bảng mô phỏng thuật toán (L-08). Không mở cửa sổ. */
 public final class AlgorithmPanelTest {
@@ -23,14 +21,13 @@ public final class AlgorithmPanelTest {
     public static void run() {
         System.out.println("AlgorithmPanelTest");
         stepsThroughWholeTrace();
-        regionsGrowStepByStep();
         descriptions();
         doesNotChangeGraph();
     }
 
     private static void stepsThroughWholeTrace() {
         List<SearchStep> seen = new ArrayList<>();
-        AlgorithmPanel panel = new AlgorithmPanel((step, regions) -> seen.add(step));
+        AlgorithmPanel panel = new AlgorithmPanel(step -> seen.add(step));
         panel.setSize(470, 150);
         TestUtils.check("no trace: no step", panel.getStep() == null && !panel.next());
         TestUtils.check("paints without a trace", paints(panel));
@@ -51,21 +48,6 @@ public final class AlgorithmPanelTest {
         TestUtils.check("null trace clears the panel", panel.getStep() == null);
     }
 
-    private static void regionsGrowStepByStep() {
-        Graph g = LevelMaps.level3();
-        for (String[] bridge : LevelMaps.level3BridgeOrder()) {
-            g.updateRoad(bridge[0], bridge[1], RoadStatus.BLOCKED, 0);
-        }
-        List<SearchStep> steps = DFS.traceComponents(g).getSteps();
-        TestUtils.checkEquals("before any step: no region", 0, AlgorithmPanel.regionsUpTo(steps, -1).size());
-        TestUtils.checkEquals("after the first step: one empty region", 1, AlgorithmPanel.regionsUpTo(steps, 0).size());
-        List<Set<String>> all = AlgorithmPanel.regionsUpTo(steps, steps.size() - 1);
-        TestUtils.checkEquals("at the end: same regions as connectedComponents",
-                DFS.connectedComponents(g), all);
-        TestUtils.checkEquals("BFS trace has no regions", 0, AlgorithmPanel.regionsUpTo(
-                BFS.trace(g, "Motel", "Mill", RouteStrategy.SAFE).getSteps(), 5).size());
-    }
-
     private static void descriptions() {
         SearchStep visit = new SearchStep(SearchStep.Kind.VISIT, "A", List.of("A"), List.of("A"));
         TestUtils.check("queue visit mentions the head",
@@ -78,7 +60,7 @@ public final class AlgorithmPanelTest {
     private static void doesNotChangeGraph() {
         Graph g = LevelMaps.level2();
         long version = g.getVersion();
-        AlgorithmPanel panel = new AlgorithmPanel((step, regions) -> { });
+        AlgorithmPanel panel = new AlgorithmPanel(step -> { });
         panel.setTrace(DFS.traceLowestZombies(g, "Camp", "Shelter"), "DFS", AlgorithmPanel.ContainerKind.STACK);
         while (panel.next()) {
             // chạy hết các bước

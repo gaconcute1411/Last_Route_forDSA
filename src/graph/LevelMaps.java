@@ -2,10 +2,8 @@ package graph;
 
 import model.RoadStatus;
 
-import java.util.List;
-
 /**
- * Bản đồ cho màn 1–4 của chế độ 5 màn (L-06). Màn 5 dùng lại {@link SampleMaps#createRescueDemo()}.
+ * Bản đồ của 3 màn chơi (L-06, rút gọn ở D-10).
  *
  * <p>Mỗi lần gọi {@code levelN()} trả một {@link Graph} MỚI, nên một ván chơi sửa road
  * không ảnh hưởng ván sau. Tọa độ cùng khung với {@link SampleMaps} (x 40–740, y 50–420)
@@ -22,12 +20,9 @@ public final class LevelMaps {
     /** Màn 2: xuất phát và đích. */
     public static final String LEVEL2_START = "Camp";
     public static final String LEVEL2_GOAL = "Shelter";
-    /** Màn 3: xuất phát (bờ tây) và đích (bờ đông). */
-    public static final String LEVEL3_START = "Motel";
-    public static final String LEVEL3_GOAL = "Haven";
-    /** Màn 4: xuất phát và Safe Zone nơi thả survivor. */
-    public static final String LEVEL4_START = "Garage";
-    public static final String LEVEL4_GOAL = "Fort";
+    /** Màn 3: xuất phát và Safe Zone nơi thả survivor. */
+    public static final String LEVEL3_START = "Garage";
+    public static final String LEVEL3_GOAL = "Fort";
 
     private LevelMaps() {
         // class tiện ích, không tạo đối tượng
@@ -92,57 +87,9 @@ public final class LevelMaps {
     }
 
     /**
-     * Màn 3 "Thành phố chia cắt": 10 địa điểm, hai bờ sông nối bằng 3 cây cầu
-     * (Depot–Tower, Docks–Museum, Mill–Arena). Cầu sập theo {@link #level3BridgeOrder()}.
+     * Màn 3 "Nhiều người kẹt lại": 11 địa điểm, 16 road, 3 survivor ở Bank, Cinema và Dock.
      */
     public static Graph level3() {
-        Graph g = new Graph();
-        // Bờ tây
-        g.addNode("Motel", 80, 230);
-        g.addNode("Depot", 210, 90);
-        g.addNode("Library", 210, 360);
-        g.addNode("Docks", 330, 230);
-        g.addNode("Mill", 330, 410);
-        // Bờ đông
-        g.addNode("Tower", 480, 80);
-        g.addNode("Museum", 490, 280);
-        g.addNode("Rail", 610, 180);
-        g.addNode("Arena", 610, 400);
-        g.addNode("Haven", 730, 260);
-
-        g.addRoad("Motel", "Depot", RoadStatus.SAFE, 3);
-        g.addRoad("Motel", "Library", RoadStatus.SAFE, 3);
-        g.addRoad("Depot", "Docks", RoadStatus.SAFE, 3);
-        g.addRoad("Library", "Docks", RoadStatus.DANGEROUS, 3);
-        g.addRoad("Library", "Mill", RoadStatus.SAFE, 3);
-        // 3 cây cầu
-        g.addRoad("Depot", "Tower", RoadStatus.SAFE, 5);
-        g.addRoad("Docks", "Museum", RoadStatus.DANGEROUS, 4);
-        g.addRoad("Mill", "Arena", RoadStatus.SAFE, 5);
-        // Bờ đông
-        g.addRoad("Tower", "Rail", RoadStatus.SAFE, 3);
-        g.addRoad("Museum", "Rail", RoadStatus.SAFE, 3);
-        g.addRoad("Museum", "Arena", RoadStatus.DANGEROUS, 3);
-        g.addRoad("Rail", "Haven", RoadStatus.SAFE, 3);
-        g.addRoad("Arena", "Haven", RoadStatus.DANGEROUS, 4);
-        return g;
-    }
-
-    /**
-     * Thứ tự cầu sập ở màn 3, mỗi phần tử là {@code {from, to}} của một road trong {@link #level3()}.
-     * Cố định (không random) để ván chơi và test lặp lại được.
-     */
-    public static List<String[]> level3BridgeOrder() {
-        return List.of(
-                new String[]{"Docks", "Museum"},
-                new String[]{"Depot", "Tower"},
-                new String[]{"Mill", "Arena"});
-    }
-
-    /**
-     * Màn 4 "Nhiều người kẹt lại": 11 địa điểm, 16 road, 3 survivor ở Bank, Cinema và Dock.
-     */
-    public static Graph level4() {
         Graph g = new Graph();
         g.addNode("Garage", 80, 230);
         g.addNode("Bakery", 210, 90);

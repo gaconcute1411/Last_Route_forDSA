@@ -9,11 +9,9 @@ import graph.SampleMaps;
 import graph.SearchStep;
 import graph.SearchTrace;
 import model.Node;
-import model.RoadStatus;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /** Test cho trace từng bước của BFS/DFS và thành phần liên thông (L-07). */
 public final class SearchTraceTest {
@@ -28,9 +26,6 @@ public final class SearchTraceTest {
         bfsTraceNoRoute();
         dfsTraceMatchesPlanner();
         dfsTraceHasBacktrack();
-        componentsIgnoreBlocked();
-        componentsOnLevel3();
-        traceComponentsSteps();
         traceIsReadOnly();
     }
 
@@ -114,59 +109,6 @@ public final class SearchTraceTest {
         TestUtils.check("VISIT pushes on top, BACKTRACK pops", stackOk);
         TestUtils.checkEquals("stack starts with the start node", List.of("Camp"),
                 trace.getSteps().get(0).getContainer());
-    }
-
-    private static void componentsIgnoreBlocked() {
-        Graph g = new Graph();
-        g.addNode("A");
-        g.addNode("B");
-        g.addNode("C");
-        g.addNode("D");
-        g.addRoad("A", "B", RoadStatus.INFESTED, 1);
-        g.addRoad("B", "C", RoadStatus.BLOCKED, 1);
-        g.addRoad("C", "D", RoadStatus.SAFE, 1);
-        List<Set<String>> components = DFS.connectedComponents(g);
-        TestUtils.checkEquals("BLOCKED road splits into 2 components", 2, components.size());
-        TestUtils.checkEquals("first component", Set.of("A", "B"), Set.copyOf(components.get(0)));
-        TestUtils.checkEquals("second component", Set.of("C", "D"), Set.copyOf(components.get(1)));
-        TestUtils.checkEquals("null graph: no component", 0, DFS.connectedComponents(null).size());
-        TestUtils.checkEquals("sample city is one component", 1,
-                DFS.connectedComponents(SampleMaps.createCity()).size());
-    }
-
-    private static void componentsOnLevel3() {
-        Graph g = LevelMaps.level3();
-        TestUtils.checkEquals("level 3 starts as one component", 1, DFS.connectedComponents(g).size());
-        int collapsed = 0;
-        for (String[] bridge : LevelMaps.level3BridgeOrder()) {
-            g.updateRoad(bridge[0], bridge[1], RoadStatus.BLOCKED, 0);
-            collapsed++;
-            int expected = collapsed < 3 ? 1 : 2;
-            TestUtils.checkEquals("level 3 after " + collapsed + " bridge(s) fall", expected,
-                    DFS.connectedComponents(g).size());
-        }
-    }
-
-    private static void traceComponentsSteps() {
-        Graph g = LevelMaps.level3();
-        for (String[] bridge : LevelMaps.level3BridgeOrder()) {
-            g.updateRoad(bridge[0], bridge[1], RoadStatus.BLOCKED, 0);
-        }
-        SearchTrace trace = DFS.traceComponents(g);
-        int newComponents = 0;
-        int visits = 0;
-        for (SearchStep step : trace.getSteps()) {
-            if (step.getKind() == SearchStep.Kind.NEW_COMPONENT) {
-                newComponents++;
-            } else if (step.getKind() == SearchStep.Kind.VISIT) {
-                visits++;
-            }
-        }
-        TestUtils.checkEquals("traceComponents: one NEW_COMPONENT per region", 2, newComponents);
-        TestUtils.checkEquals("traceComponents: each node visited once", 10, visits);
-        TestUtils.check("traceComponents: no route result", trace.getResult() == null);
-        TestUtils.checkEquals("traceComponents: ends with FOUND", SearchStep.Kind.FOUND,
-                trace.getSteps().get(trace.getSteps().size() - 1).getKind());
     }
 
     private static void traceIsReadOnly() {

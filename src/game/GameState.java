@@ -56,7 +56,7 @@ public class GameState {
     private RouteResult currentRoute;
 
     /**
-     * Ván của mission demo (màn 5 nguyên bản, {@link LevelCatalog#classicRescue()}) với đúng một survivor.
+     * Ván của mission demo ({@link LevelCatalog#classicRescue()}) với đúng một survivor.
      *
      * @throws IllegalArgumentException nếu tham số null hoặc player/survivor không đứng trên bản đồ
      */
@@ -118,7 +118,7 @@ public class GameState {
         return level;
     }
 
-    /** Survivor đầu tiên của màn (màn 5: Mai), {@code null} nếu màn không có survivor. */
+    /** Survivor đầu tiên của màn (mission demo: Mai), {@code null} nếu màn không có survivor. */
     public Survivor getSurvivor() {
         if (survivors.isEmpty()) {
             return null;

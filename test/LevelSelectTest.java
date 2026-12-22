@@ -1,6 +1,7 @@
 import game.GameEngine;
 import game.GameState;
 import game.LevelAlgorithm;
+import game.LevelCatalog;
 import game.ProgressStore;
 import graph.SearchStep;
 import graph.SearchTrace;
@@ -43,7 +44,7 @@ public final class LevelSelectTest {
         ProgressStore store = new ProgressStore(file);
         TestUtils.check("new store: level 1 open", store.isUnlocked(1));
         TestUtils.check("new store: level 2 locked", !store.isUnlocked(2));
-        TestUtils.check("level 6 never unlocked", !store.isUnlocked(6));
+        TestUtils.check("level 4 never unlocked", !store.isUnlocked(4));
         TestUtils.check("record win saves the file", store.recordWin(1, 2));
         TestUtils.check("winning level 1 opens level 2", store.isUnlocked(2));
         store.recordWin(1, 1);
@@ -87,7 +88,7 @@ public final class LevelSelectTest {
     }
 
     private static void tracePerLevel() {
-        for (int level = 1; level <= 5; level++) {
+        for (int level = 1; level <= LevelCatalog.LEVEL_COUNT; level++) {
             GameState state = GameEngine.newLevel(level, 4L).getState();
             SearchTrace trace = GameWindow.traceFor(state);
             TestUtils.check("level " + level + ": trace has steps", !trace.getSteps().isEmpty());
@@ -97,9 +98,9 @@ public final class LevelSelectTest {
         GameState level1 = GameEngine.newLevel(1, 4L).getState();
         TestUtils.checkEquals("level 1 trace route = suggested route length", 3,
                 GameWindow.traceFor(level1).getResult().getHops());
-        GameState level4 = GameEngine.newLevel(4, 4L).getState();
-        List<SearchStep> sortSteps = GameWindow.traceFor(level4).getSteps();
-        TestUtils.checkEquals("level 4 trace ends with the rescue order", "Cinema",
+        GameState level3 = GameEngine.newLevel(3, 4L).getState();
+        List<SearchStep> sortSteps = GameWindow.traceFor(level3).getSteps();
+        TestUtils.checkEquals("level 3 trace ends with the rescue order", "Cinema",
                 sortSteps.get(sortSteps.size() - 1).getContainer().get(0));
         TestUtils.checkEquals("level 2 shows a stack", AlgorithmPanel.ContainerKind.STACK,
                 GameWindow.containerKindFor(LevelAlgorithm.DFS_BACKTRACK));

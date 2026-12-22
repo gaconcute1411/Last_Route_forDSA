@@ -15,7 +15,7 @@ import model.Survivor;
 
 import java.util.List;
 
-/** Test cho hệ thống 5 màn trong GameEngine (D-08). */
+/** Test cho hệ thống 3 màn trong GameEngine (D-08). */
 public final class LevelTest {
 
     private LevelTest() {
@@ -27,13 +27,9 @@ public final class LevelTest {
         level1WanderingRunsOutOfFuel();
         level1WinsWithLastFuel();
         level2DfsRouteGivesThreeStars();
-        level3CrossBeforeBridgesFall();
-        level3TrappedLoses();
-        level4DeadlineLoses();
-        level4FifoVehicle();
+        level3DeadlineLoses();
+        level3FifoVehicle();
         vehicleCapacity();
-        level5RoadsChangeByTurn();
-        level5BossOnlyOnFinalWave();
         classicMissionUnchanged();
     }
 
@@ -49,15 +45,15 @@ public final class LevelTest {
             TestUtils.checkEquals("level " + level + ": no stars before winning", 0, engine.getStars());
         }
         TestUtils.checkEquals("level 1 shows BFS", LevelAlgorithm.BFS_QUEUE, LevelCatalog.create(1).getAlgorithm());
-        TestUtils.checkEquals("level 3 shows components", LevelAlgorithm.CONNECTED_COMPONENTS,
+        TestUtils.checkEquals("level 3 shows the rescue order", LevelAlgorithm.RESCUE_ORDER,
                 LevelCatalog.create(3).getAlgorithm());
         TestUtils.checkEquals("level 1 fuel = fewest roads + 1", 4, LevelCatalog.create(1).getFuel());
         TestUtils.checkEquals("level 1 suggests the BFS route (fewest roads)", 3,
                 GameEngine.newLevel(1, 1L).getState().getCurrentRoute().getHops());
-        TestUtils.checkEquals("level 4 suggests the shortest way to the most urgent survivor",
-                List.of("Garage", "Pool", "Cinema"), GameEngine.newLevel(4, 1L).getState().getCurrentRoute().getNodeIds());
+        TestUtils.checkEquals("level 3 suggests the shortest way to the most urgent survivor",
+                List.of("Garage", "Pool", "Cinema"), GameEngine.newLevel(3, 1L).getState().getCurrentRoute().getNodeIds());
         TestUtils.check("level 0 is rejected", throwsIllegalArgument(() -> GameEngine.newLevel(0, 1L)));
-        TestUtils.check("level 6 is rejected", throwsIllegalArgument(() -> LevelCatalog.create(6)));
+        TestUtils.check("level 4 is rejected", throwsIllegalArgument(() -> LevelCatalog.create(4)));
     }
 
     private static void level1WanderingRunsOutOfFuel() {
@@ -95,70 +91,44 @@ public final class LevelTest {
         TestUtils.checkEquals("level 2: full HP and par turns = 3 stars", 3, engine.getStars());
     }
 
-    private static void level3CrossBeforeBridgesFall() {
+    private static void level3DeadlineLoses() {
         GameEngine engine = GameEngine.newLevel(3, 1L);
-        Graph graph = engine.getState().getGraph();
-        engine.move("Depot");
-        engine.move("Tower");
-        TestUtils.checkEquals("level 3: middle bridge falls after turn 2", RoadStatus.BLOCKED,
-                graph.getRoad("Docks", "Museum").getStatus());
-        TestUtils.checkEquals("level 3: north bridge still up", RoadStatus.SAFE, graph.getRoad("Depot", "Tower").getStatus());
-        engine.move("Rail");
-        engine.move("Haven");
-        TestUtils.checkEquals("level 3: crossed in time = WON", GamePhase.WON, engine.getState().getPhase());
-    }
-
-    private static void level3TrappedLoses() {
-        GameEngine engine = GameEngine.newLevel(3, 1L);
-        String[] steps = {"Library", "Motel", "Library", "Motel", "Library"};
-        for (String step : steps) {
-            engine.move(step);
-        }
-        TestUtils.checkEquals("level 3: two bridges down, still playing", GamePhase.PREPARING,
-                engine.getState().getPhase());
-        engine.move("Mill");
-        TestUtils.checkEquals("level 3: last bridge falls with player on the west bank = LOST",
-                GamePhase.LOST, engine.getState().getPhase());
-    }
-
-    private static void level4DeadlineLoses() {
-        GameEngine engine = GameEngine.newLevel(4, 1L);
-        TestUtils.checkEquals("level 4: most urgent survivor first", "Cinema", engine.getState().getObjective());
+        TestUtils.checkEquals("level 3: most urgent survivor first", "Cinema", engine.getState().getObjective());
         engine.move("Bakery");
         engine.move("Bank");
-        TestUtils.check("level 4: picks up An", engine.rescue());
+        TestUtils.check("level 3: picks up An", engine.rescue());
         engine.move("Lab");
         engine.move("Hotel");
-        TestUtils.checkEquals("level 4: Bình can still wait at turn 4", GamePhase.ESCORTING, engine.getState().getPhase());
+        TestUtils.checkEquals("level 3: Bình can still wait at turn 4", GamePhase.ESCORTING, engine.getState().getPhase());
         engine.move("Pool");
-        TestUtils.checkEquals("level 4: Bình not picked up by turn 4 = LOST", GamePhase.LOST,
+        TestUtils.checkEquals("level 3: Bình not picked up by turn 4 = LOST", GamePhase.LOST,
                 engine.getState().getPhase());
     }
 
-    private static void level4FifoVehicle() {
-        GameEngine engine = GameEngine.newLevel(4, 2L);
+    private static void level3FifoVehicle() {
+        GameEngine engine = GameEngine.newLevel(3, 2L);
         GameState state = engine.getState();
         GameEngineTest.moveAndFight(engine, "Pool");
         GameEngineTest.moveAndFight(engine, "Cinema");
-        TestUtils.check("level 4: picks up Bình", engine.rescue());
-        TestUtils.checkEquals("level 4: next target is Chi (6 turns) before An (9 turns)", "Dock", state.getObjective());
+        TestUtils.check("level 3: picks up Bình", engine.rescue());
+        TestUtils.checkEquals("level 3: next target is Chi (6 turns) before An (9 turns)", "Dock", state.getObjective());
         GameEngineTest.moveAndFight(engine, "Zoo");
         GameEngineTest.moveAndFight(engine, "Dock");
-        TestUtils.check("level 4: picks up Chi", engine.rescue());
-        TestUtils.checkEquals("level 4: vehicle queue in boarding order", "Bình,Chi", names(state.getVehicle()));
-        TestUtils.checkEquals("level 4: full vehicle heads to Fort", "Fort", state.getObjective());
+        TestUtils.check("level 3: picks up Chi", engine.rescue());
+        TestUtils.checkEquals("level 3: vehicle queue in boarding order", "Bình,Chi", names(state.getVehicle()));
+        TestUtils.checkEquals("level 3: full vehicle heads to Fort", "Fort", state.getObjective());
         GameEngineTest.moveAndFight(engine, "Fort");
-        TestUtils.checkEquals("level 4: first in, first out", "Bình,Chi", names(state.getDelivered()));
-        TestUtils.check("level 4: vehicle empty after unloading", state.getVehicle().isEmpty());
-        TestUtils.checkEquals("level 4: not won while An waits", GamePhase.PREPARING, state.getPhase());
+        TestUtils.checkEquals("level 3: first in, first out", "Bình,Chi", names(state.getDelivered()));
+        TestUtils.check("level 3: vehicle empty after unloading", state.getVehicle().isEmpty());
+        TestUtils.checkEquals("level 3: not won while An waits", GamePhase.PREPARING, state.getPhase());
         for (String step : List.of("Mart", "Lab", "Bank")) {
             GameEngineTest.moveAndFight(engine, step);
         }
-        TestUtils.check("level 4: picks up An", engine.rescue());
+        TestUtils.check("level 3: picks up An", engine.rescue());
         for (String step : List.of("Lab", "Mart", "Fort")) {
             GameEngineTest.moveAndFight(engine, step);
         }
-        TestUtils.checkEquals("level 4: all three delivered = WON", GamePhase.WON, state.getPhase());
+        TestUtils.checkEquals("level 3: all three delivered = WON", GamePhase.WON, state.getPhase());
     }
 
     private static String names(List<Survivor> survivors) {
@@ -180,7 +150,7 @@ public final class LevelTest {
         graph.addRoad("A", "B", RoadStatus.SAFE, 1);
         LevelDefinition level = new LevelDefinition(9, "Test", "Test", LevelAlgorithm.BFS_QUEUE, "A", "A",
                 List.of(new LevelDefinition.SurvivorSpec("X", "B", 0), new LevelDefinition.SurvivorSpec("Y", "B", 0)),
-                1, LevelDefinition.UNLIMITED, List.of(), false, List.of(), 1);
+                1, LevelDefinition.UNLIMITED, false, List.of(), 1);
         GameState state = new GameState(level, graph, new Player("A"),
                 List.of(new Survivor("X", "B"), new Survivor("Y", "B")), new Inventory(),
                 ItemSpawner.spawn(1L, List.of()), 1L);
@@ -196,52 +166,10 @@ public final class LevelTest {
         TestUtils.checkEquals("capacity 1: both delivered = WON", GamePhase.WON, state.getPhase());
     }
 
-    private static void level5RoadsChangeByTurn() {
-        GameEngine engine = GameEngine.newLevel(5, 1L);
-        GameState state = engine.getState();
-        Graph graph = state.getGraph();
-        TestUtils.check("level 5 combat has a boss", engine.getCombatEngine().getProfile().hasBoss());
-        for (String step : List.of("Factory", "Hospital", "Factory")) {
-            engine.move(step);
-        }
-        long before = graph.getVersion();
-        engine.move("Hospital");
-        TestUtils.checkEquals("level 5: Police-Highway turns DANGEROUS after turn 4", RoadStatus.DANGEROUS,
-                graph.getRoad("Police", "Highway").getStatus());
-        TestUtils.checkEquals("level 5: map version went up", before + 1, graph.getVersion());
-        TestUtils.checkEquals("level 5: route re-planned on the new map", graph.getVersion(),
-                state.getCurrentRoute().getGraphVersion());
-        engine.move("Factory");
-        TestUtils.checkEquals("level 5: Apartment-Police blocked after turn 5", RoadStatus.BLOCKED,
-                graph.getRoad("Apartment", "Police").getStatus());
-    }
-
-    // Màn 5: boss chỉ ở wave cuối (road vào Stadium khi đang chở Mai), các trận khác không có boss
-    private static void level5BossOnlyOnFinalWave() {
-        GameEngine engine = GameEngine.newLevel(5, 1L);
-        engine.move("Store");
-        TestUtils.check("level 5: first fight has no boss", !engine.getCombatEngine().getProfile().hasBoss());
-        GameEngineTest.fightToTheEnd(engine);
-        engine.finishEncounter();
-        engine.pickup();
-        for (String step : List.of("Apartment", "Police", "Highway", "School")) {
-            GameEngineTest.moveAndFight(engine, step);
-        }
-        TestUtils.check("level 5: rescued Mai", engine.rescue());
-        engine.move("Highway");
-        TestUtils.check("level 5: escape fight away from Stadium has no boss",
-                !engine.getCombatEngine().getProfile().hasBoss());
-        GameEngineTest.fightToTheEnd(engine);
-        engine.finishEncounter();
-        engine.move("Stadium");
-        TestUtils.check("level 5: road into Stadium with Mai is the boss wave",
-                engine.getCombatEngine().getProfile().hasBoss());
-    }
-
     private static void classicMissionUnchanged() {
         GameEngine engine = GameEngine.newRescueMission(1L);
-        TestUtils.check("classic mission has no road events",
-                engine.getState().getLevel().getRoadEvents().isEmpty());
+        TestUtils.checkEquals("classic mission is not one of the 3 levels", LevelCatalog.RESCUE_MISSION_NUMBER,
+                engine.getState().getLevel().getNumber());
         TestUtils.check("classic mission keeps NORMAL combat", engine.getCombatEngine().getProfile().isLegacy());
     }
 

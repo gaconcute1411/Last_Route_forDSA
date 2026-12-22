@@ -10,9 +10,8 @@ import graph.SampleMaps;
 import model.RoadStatus;
 
 import java.util.List;
-import java.util.Set;
 
-/** Test cho bản đồ màn 1–4 (L-06). */
+/** Test cho bản đồ của 3 màn (L-06). */
 public final class LevelMapsTest {
 
     private LevelMapsTest() {
@@ -24,8 +23,7 @@ public final class LevelMapsTest {
         everyLevelStartsReachable();
         level1FuelIsTight();
         level2BfsDiffersFromDfs();
-        level3BridgesSplitTheCity();
-        level4HasThreeSurvivors();
+        level3HasThreeSurvivors();
         eachCallReturnsNewGraph();
         sampleCityUnchanged();
     }
@@ -33,8 +31,7 @@ public final class LevelMapsTest {
     private static void sizes() {
         TestUtils.checkEquals("level 1 has 7 locations", 7, LevelMaps.level1().getNodeNames().size());
         TestUtils.checkEquals("level 2 has 9 locations", 9, LevelMaps.level2().getNodeNames().size());
-        TestUtils.checkEquals("level 3 has 10 locations", 10, LevelMaps.level3().getNodeNames().size());
-        TestUtils.checkEquals("level 4 has 11 locations", 11, LevelMaps.level4().getNodeNames().size());
+        TestUtils.checkEquals("level 3 has 11 locations", 11, LevelMaps.level3().getNodeNames().size());
     }
 
     private static void everyLevelStartsReachable() {
@@ -44,8 +41,6 @@ public final class LevelMapsTest {
                 DFS.isReachable(LevelMaps.level2(), LevelMaps.LEVEL2_START, LevelMaps.LEVEL2_GOAL));
         TestUtils.check("level 3: start reaches goal",
                 DFS.isReachable(LevelMaps.level3(), LevelMaps.LEVEL3_START, LevelMaps.LEVEL3_GOAL));
-        TestUtils.check("level 4: start reaches goal",
-                DFS.isReachable(LevelMaps.level4(), LevelMaps.LEVEL4_START, LevelMaps.LEVEL4_GOAL));
     }
 
     private static void level1FuelIsTight() {
@@ -64,35 +59,20 @@ public final class LevelMapsTest {
         TestUtils.check("level 2: DFS meets fewer zombies", dfs.getEstimatedZombies() < bfs.getEstimatedZombies());
     }
 
-    private static void level3BridgesSplitTheCity() {
+    private static void level3HasThreeSurvivors() {
         Graph g = LevelMaps.level3();
-        List<String[]> bridges = LevelMaps.level3BridgeOrder();
-        TestUtils.checkEquals("level 3 has 3 bridges", 3, bridges.size());
-        for (String[] bridge : bridges) {
-            TestUtils.check("bridge " + bridge[0] + "-" + bridge[1] + " exists", g.getRoad(bridge[0], bridge[1]) != null);
-            g.updateRoad(bridge[0], bridge[1], RoadStatus.BLOCKED, 0);
-        }
-        TestUtils.checkEquals("level 3: after all bridges fall the west bank is cut off",
-                Set.of("Motel", "Depot", "Library", "Docks", "Mill"),
-                Set.copyOf(DFS.reachableNodes(g, LevelMaps.LEVEL3_START)));
-        TestUtils.check("level 3: goal unreachable after collapse",
-                !DFS.isReachable(g, LevelMaps.LEVEL3_START, LevelMaps.LEVEL3_GOAL));
-    }
-
-    private static void level4HasThreeSurvivors() {
-        Graph g = LevelMaps.level4();
         int survivors = 0;
         for (String name : g.getNodeNames()) {
             survivors += g.getNode(name).getSurvivorCount();
         }
-        TestUtils.checkEquals("level 4 has 3 survivors", 3, survivors);
+        TestUtils.checkEquals("level 3 has 3 survivors", 3, survivors);
     }
 
     private static void eachCallReturnsNewGraph() {
         Graph first = LevelMaps.level3();
-        first.updateRoad("Depot", "Tower", RoadStatus.BLOCKED, 0);
+        first.updateRoad("Zoo", "Fort", RoadStatus.BLOCKED, 0);
         TestUtils.checkEquals("a new call is not affected by earlier changes",
-                RoadStatus.SAFE, LevelMaps.level3().getRoad("Depot", "Tower").getStatus());
+                RoadStatus.SAFE, LevelMaps.level3().getRoad("Zoo", "Fort").getStatus());
     }
 
     private static void sampleCityUnchanged() {

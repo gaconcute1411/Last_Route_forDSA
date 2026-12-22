@@ -38,7 +38,7 @@ public final class ItemSpawner {
     // thứ tự gọi rng có thể khác nhau → cùng seed nhưng khác kết quả.
     private static final Map<String, LootProfile> PROFILES = new TreeMap<>();
 
-    /** Bảng đồ rơi chung: dùng cho địa điểm không có bảng riêng (ví dụ địa điểm của màn 1–4). */
+    /** Bảng đồ rơi chung: dùng cho địa điểm không có bảng riêng (ví dụ địa điểm của 3 màn chơi). */
     private static final LootProfile COMMON = new LootProfile(List.of(),
             new ItemType[]{ItemType.AMMO, ItemType.MEDKIT, ItemType.KNIFE}, new int[]{50, 30, 20}, 1);
 

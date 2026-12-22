@@ -49,9 +49,7 @@ public class GameEngine {
     public static final int STAGE_ESCAPE = 2;
 
     private final GameState state;
-    private CombatEngine combatEngine;
-    /** Hồ sơ combat của màn (D-08); {@code null} với mission demo dùng CombatEngine được truyền vào. */
-    private final CombatProfile levelProfile;
+    private final CombatEngine combatEngine;
     private RouteObjective routeObjective = RouteObjective.LOWEST_ZOMBIES;
 
     /**
@@ -63,24 +61,16 @@ public class GameEngine {
         }
         this.state = state;
         this.combatEngine = combatEngine;
-        this.levelProfile = null;
-    }
-
-    // Ván theo màn: mỗi trận tạo CombatEngine từ hồ sơ của màn, xem profileFor
-    private GameEngine(GameState state, CombatProfile levelProfile) {
-        this.state = state;
-        this.levelProfile = levelProfile;
-        this.combatEngine = new CombatEngine(levelProfile);
     }
 
     /**
-     * Ván mới của màn {@code level} (D-08): bản đồ, survivor, xăng, road đổi theo lượt lấy từ
+     * Ván mới của màn {@code level} (D-08): bản đồ, survivor, xăng lấy từ
      * {@link LevelCatalog}; combat dùng {@link CombatProfile#forLevel(int)}. Kèm route gợi ý theo
      * {@link LevelAlgorithm#suggestedObjective()}.
      *
-     * @param level 1..5
+     * @param level 1..3
      * @param seed  seed cho đồ rơi và các trận combat (cùng seed → cùng ván)
-     * @throws IllegalArgumentException nếu level ngoài 1..5
+     * @throws IllegalArgumentException nếu level ngoài 1..3
      */
     public static GameEngine newLevel(int level, long seed) {
         LevelDefinition definition = LevelCatalog.create(level);
@@ -91,7 +81,7 @@ public class GameEngine {
         GameState state = new GameState(definition, LevelCatalog.newGraph(level),
                 new Player(definition.getStart()), survivors, Inventory.starterKit(),
                 ItemSpawner.spawn(seed, definition.getLootLocations()), seed);
-        GameEngine engine = new GameEngine(state, CombatProfile.forLevel(level));
+        GameEngine engine = new GameEngine(state, new CombatEngine(CombatProfile.forLevel(level)));
         engine.state.addMessage("Màn " + level + ": " + definition.getTitle() + ". Bắt đầu ở "
                 + definition.getStart() + ", tới " + definition.getSafeZone() + ".");
         engine.planRoute(definition.getAlgorithm().suggestedObjective());
@@ -152,8 +142,8 @@ public class GameEngine {
      * <ol>
      *   <li>player đi, người trên xe đi theo; tăng lượt, trừ xăng;</li>
      *   <li>tới Safe Zone thì người trên xe xuống theo thứ tự lên xe (FIFO), rồi xét thắng;</li>
-     *   <li>chưa thắng: xét hết xăng, road đổi theo lượt, survivor quá hạn chờ;</li>
-     *   <li>tính lại route trên bản đồ mới.</li>
+     *   <li>chưa thắng: xét hết xăng, survivor quá hạn chờ;</li>
+     *   <li>tính lại route từ vị trí mới.</li>
      * </ol>
      */
     private void arrive(String destination) {
@@ -167,9 +157,6 @@ public class GameEngine {
         checkWin();
         if (!state.getPhase().isOver()) {
             checkFuel();
-        }
-        if (!state.getPhase().isOver()) {
-            applyRoadEvents();
         }
         if (!state.getPhase().isOver()) {
             checkDeadlines();
@@ -198,34 +185,6 @@ public class GameEngine {
         }
     }
 
-    /**
-     * Road đổi trạng thái theo lượt (màn 3: cầu sập, màn 5: đường xấu đi). Đổi xong dùng DFS kiểm tra
-     * player còn tới được Safe Zone không; không còn đường thì thua ngay vì không thể thắng nữa.
-     */
-    private void applyRoadEvents() {
-        boolean changed = false;
-        for (LevelDefinition.RoadEvent event : state.getLevel().getRoadEvents()) {
-            if (event.getTurn() == state.getTurn()) {
-                state.getGraph().updateRoad(event.getFrom(), event.getTo(), event.getStatus(),
-                        event.getStatus().defaultZombieCount());
-                state.addMessage(roadEventText(event));
-                changed = true;
-            }
-        }
-        String safeZone = state.getLevel().getSafeZone();
-        if (changed && !DFS.isReachable(state.getGraph(), state.getPlayer().getLocation(), safeZone)) {
-            lose("Không còn đường nào tới " + safeZone + ".");
-        }
-    }
-
-    private static String roadEventText(LevelDefinition.RoadEvent event) {
-        String road = event.getFrom() + " - " + event.getTo();
-        if (event.getStatus() == RoadStatus.BLOCKED) {
-            return "ĐƯỜNG SẬP! " + road + " không đi được nữa.";
-        }
-        return "Zombie kéo tới: " + road + " giờ là " + event.getStatus() + ".";
-    }
-
     // Survivor chưa được đón mà đã quá hạn chờ thì thua
     private void checkDeadlines() {
         for (Survivor survivor : state.getWaitingSurvivors()) {
@@ -242,29 +201,11 @@ public class GameEngine {
 
     // Mở trận: gom số zombie + đồ trong balo thành EncounterRequest gửi cho CombatEngine.
     private void startCombat(String destination, int zombieCount) {
-        if (levelProfile != null) {
-            combatEngine = new CombatEngine(profileFor(destination));
-        }
         int number = state.nextEncounterNumber();
         CombatEncounter encounter = combatEngine.startEncounter(buildRequest(zombieCount, number));
         state.startCombat(encounter, destination);
         state.setPhase(GamePhase.COMBAT);
         state.addMessage("Gặp " + zombieCount + " zombie trên đường tới " + destination + "!");
-    }
-
-    /**
-     * Boss chỉ xuất hiện ở wave cuối: road dẫn vào Safe Zone khi đang chở survivor.
-     * Các trận khác của màn có boss dùng cùng hồ sơ nhưng bỏ boss.
-     */
-    private CombatProfile profileFor(String destination) {
-        boolean finalWave = destination.equals(state.getLevel().getSafeZone()) && !state.getVehicle().isEmpty();
-        if (!levelProfile.hasBoss() || finalWave) {
-            return levelProfile;
-        }
-        CombatProfile p = levelProfile;
-        return new CombatProfile(p.getName(), p.getWalkerPercent(), p.getRunnerPercent(), p.getTankPercent(),
-                p.getMaxZombies(), p.getDetectionRange(), false, p.isNight(), p.getVisibilityRange(),
-                p.getBossHpMultiplier(), p.getBossDamageMultiplier(), p.getBossScale());
     }
 
     private EncounterRequest buildRequest(int zombieCount, int encounterNumber) {
@@ -400,7 +341,7 @@ public class GameEngine {
     /**
      * Đón survivor đang chờ ở vị trí hiện tại lên xe (cuối hàng đợi). Mỗi survivor chỉ được đón MỘT lần;
      * xe đầy ({@link LevelDefinition#getVehicleCapacity()}) thì không đón được.
-     * Màn có phục kích (màn 5): ngay sau đó ambush xảy ra. Route được tính lại.
+     * Màn có phục kích (mission demo): ngay sau đó ambush xảy ra. Route được tính lại.
      *
      * @return {@code true} nếu vừa đón được
      */

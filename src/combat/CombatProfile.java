@@ -17,7 +17,7 @@ import java.util.Objects;
 public final class CombatProfile {
 
     public static final int MIN_LEVEL = 1;
-    public static final int MAX_LEVEL = 5;
+    public static final int MAX_LEVEL = 3;
 
     /** Tầm nhìn "vô hạn": ban ngày UI không làm mờ zombie theo khoảng cách. */
     public static final double UNLIMITED_VISIBILITY = Double.POSITIVE_INFINITY;
@@ -34,11 +34,7 @@ public final class CombatProfile {
     private static final CombatProfile[] LEVELS = {
             level("LEVEL_1", 77, 20,  3, 4, 6.0, false, false, UNLIMITED_VISIBILITY),
             level("LEVEL_2", 70, 23,  7, 5, 6.5, false, false, UNLIMITED_VISIBILITY),
-            // Màn 3 ban đêm: phát hiện hẹp hơn mọi màn khác, UI chỉ thấy rõ trong 12 m.
-            level("LEVEL_3", 63, 26, 11, 5, 4.5, false, true, 12.0),
-            level("LEVEL_4", 56, 29, 15, 6, 7.5, false, false, UNLIMITED_VISIBILITY),
-            // Màn 5 có boss.
-            level("LEVEL_5", 49, 32, 19, 6, 8.0, true,  false, UNLIMITED_VISIBILITY),
+            level("LEVEL_3", 56, 29, 15, 6, 7.5, false, false, UNLIMITED_VISIBILITY),
     };
 
     private final String name;
@@ -126,9 +122,9 @@ public final class CombatProfile {
     }
 
     /**
-     * Hồ sơ cho màn 1..5.
+     * Hồ sơ cho màn 1..3.
      *
-     * @throws IllegalArgumentException nếu level nằm ngoài 1..5
+     * @throws IllegalArgumentException nếu level nằm ngoài 1..3
      */
     public static CombatProfile forLevel(int level) {
         if (level < MIN_LEVEL || level > MAX_LEVEL) {
@@ -138,7 +134,7 @@ public final class CombatProfile {
         return LEVELS[level - 1];
     }
 
-    /** Như {@link #forLevel} nhưng kẹp level về 1..5 thay vì ném lỗi. */
+    /** Như {@link #forLevel} nhưng kẹp level về 1..3 thay vì ném lỗi. */
     public static CombatProfile forLevelClamped(int level) {
         return forLevel(Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, level)));
     }
