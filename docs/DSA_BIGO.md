@@ -138,18 +138,17 @@ Khác version không có nghĩa là route hỏng: road bị đổi có thể kh�
 
 Mỗi road hai chiều có hai `Edge` cùng trỏ vào **một** `Road`. Sửa `Road` một lần thì cả hai chiều thấy ngay, không thể xảy ra chuyện A → B bị chặn mà B → A vẫn mở.
 
-## 9. Chế độ 5 màn: bản đồ, mô phỏng từng bước, thứ tự cứu (L-06, L-07, L-09)
+## 9. Chế độ 3 màn: bản đồ, mô phỏng từng bước, thứ tự cứu (L-06, L-07, L-09)
 
-### Bản đồ màn 1–4 (`LevelMaps`)
+### Bản đồ 3 màn (`LevelMaps`)
 
 | Màn | Bản đồ | Ý DSA | Điều test kiểm tra |
 |---|---|---|---|
 | 1 | 7 địa điểm, 9 road | BFS + Queue | Route ít road nhất Hospital → Checkpoint dài 3 road (xăng = 3 + 1) |
 | 2 | 9 địa điểm, 12 road | DFS quay lui vs BFS | BFS: Camp → Alley → Mall → Shelter (3 road, 10 zombie). DFS: Camp → Subway → Tunnel → Farm → Shelter (4 road, 0 zombie) |
-| 3 | 10 địa điểm, 2 bờ, 3 cầu | Thành phần liên thông | Sập 2 cầu vẫn 1 vùng; sập cả 3 thì tách thành 2 vùng |
-| 4 | 11 địa điểm, 3 survivor | Sắp xếp + Queue | Thứ tự cứu theo độ khẩn rồi khoảng cách BFS |
+| 3 | 11 địa điểm, 3 survivor | Sắp xếp + Queue | Thứ tự cứu theo độ khẩn rồi khoảng cách BFS |
 
-Màn 5 dùng lại `SampleMaps.createRescueDemo()`. `createCity()` không đổi.
+`createCity()` không đổi.
 
 ### Ghi lại từng bước (`SearchTrace`, `SearchStep`)
 
@@ -159,19 +158,9 @@ Mỗi bước chụp lại **container** (Queue của BFS, đầu hàng ở ch�
 |---|---|---|---|
 | `BFS.trace` | ENQUEUE, VISIT (poll), FOUND | O(V + E) | O(V) mỗi bước |
 | `DFS.traceLowestZombies` | VISIT (push), BACKTRACK (pop), FOUND | Hàm mũ (quay lui) | O(V) mỗi bước |
-| `DFS.connectedComponents` | (không trace) | O(V + E) + O(V log V) sắp tên | — |
-| `DFS.traceComponents` | NEW_COMPONENT, VISIT, BACKTRACK, FOUND | O(V + E) | O(V) mỗi bước |
 | `RescueOrderPlanner.trace` | VISIT (lấy phần tử i), SWAP, FOUND | O(k²) | O(k) mỗi bước |
 
 **Không viết thuật toán hai lần.** `BFS.findRoute` và `BFS.trace` dùng chung một hàm `search`; `RoutePlanner` (LOWEST_ZOMBIES) và `DFS.traceLowestZombies` dùng chung hàm quay lui. Khi không cần trace thì truyền `recorder = null`, nên kết quả game và kết quả mô phỏng chắc chắn giống nhau (test so sánh trên nhiều cặp điểm, `BFSTest.goldenRoutes` vẫn pass).
-
-### Thành phần liên thông
-
-1. Duyệt các node theo thứ tự tên.
-2. Gặp node chưa thuộc vùng nào: chạy DFS từ đó (bỏ road BLOCKED). Mọi node DFS chạm tới là một vùng.
-3. Lặp tới hết node. Mỗi node được thăm đúng một lần → O(V + E).
-
-Ở màn 3, khi vùng chứa player không còn chứa Safe Zone thì không thể thắng nữa.
 
 ### Thứ tự cứu (`RescueOrderPlanner`)
 

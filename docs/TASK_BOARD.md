@@ -92,8 +92,9 @@ Mỗi màn bắt người chơi dùng một ý DSA và có bảng mô phỏng th
 | P-08 | Phú | Ban đêm (màn 3), boss (màn 5) | P-06, P-07 | DONE |
 | P-09 | Phú | Test 5 profile, `CombatTestRunner` vào `test/`, `DSA_COMBAT.md` | P-08 | DONE |
 | D-09 | Đức | Màn hình chọn màn, sao 1–3, lưu tiến độ (`Properties`), thẻ giới thiệu DSA, ghép L-08 + P-07/P-08 | D-08, L-08, P-08 | DONE |
+| D-10 | Đức | Rút gọn còn 3 màn: BFS, DFS quay lui, Insertion Sort + Queue (bỏ màn cầu sập và màn cứu Mai) | D-09 | IN REVIEW |
 
-**Mốc M4:** Clone mới → build → test → chọn màn 1 chơi tới màn 5; mỗi màn xem được thuật toán chạy từng bước.
+**Mốc M4:** Clone mới → build → test → chọn màn 1 chơi tới màn 3; mỗi màn xem được thuật toán chạy từng bước.
 
 ## 4. Quy ước tích hợp bắt buộc
 
@@ -113,4 +114,4 @@ Mỗi màn bắt người chơi dùng một ý DSA và có bảng mô phỏng th
 
 > **Thực tế áp dụng:** nhóm theo dõi tiến độ trên bảng này thay vì GitHub Issues. Task của Phú và L-04/L-05 vào `main` qua Pull Request (#6–#16). Các task còn lại làm trên branch `feature/<TaskID>-...` hoặc `fix/...`, chạy đủ test rồi Đức merge vào `main`; riêng L-01..L-03 được commit thẳng lên `main` ở giai đoạn đầu.
 
-**Smoke tests cuối dự án:** Map vẫn có 13 nodes/22 roads; BFS cũ không lỗi; road đổi hai chiều; rescue chỉ xảy ra một lần; không đi qua BLOCKED; item nhặt một lần; zombie chase/attack + Noise đúng; counter giảm khi zombie chết; pause dừng combat; chỉ thắng khi cả hai về Stadium an toàn; 5 màn mở lần lượt, mô phỏng khớp route của game.
+**Smoke tests cuối dự án:** Map vẫn có 13 nodes/22 roads; BFS cũ không lỗi; road đổi hai chiều; rescue chỉ xảy ra một lần; không đi qua BLOCKED; item nhặt một lần; zombie chase/attack + Noise đúng; counter giảm khi zombie chết; pause dừng combat; chỉ thắng khi cả hai về Stadium an toàn; 3 màn mở lần lượt, mô phỏng khớp route của game.

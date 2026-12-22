@@ -13,7 +13,7 @@ import model.Node;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Test cho trace từng bước của BFS/DFS và thành phần liên thông (L-07). */
+/** Test cho trace từng bước của BFS/DFS (L-07). */
 public final class SearchTraceTest {
 
     private SearchTraceTest() {
