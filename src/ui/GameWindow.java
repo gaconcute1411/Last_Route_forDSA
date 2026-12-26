@@ -1,5 +1,6 @@
 package ui;
 
+import combat.CombatAction;
 import combat.CombatEncounter;
 import game.GameEngine;
 import game.GameState;
@@ -19,17 +20,20 @@ import item.ItemType;
 import model.GamePhase;
 import model.Survivor;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -39,10 +43,12 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -58,6 +64,9 @@ import java.util.Map;
  * <p>Luồng: chọn màn → bấm địa điểm kề trên bản đồ → {@code engine.move}. Nếu road có zombie thì
  * chuyển sang {@link CombatPanel}; khi trận kết thúc, gọi {@code engine.finishEncounter()} rồi quay lại
  * bản đồ. Thắng thì số sao được ghi vào {@link ProgressStore} và màn sau được mở.
+ *
+ * <p>Hướng dẫn (D-11): F1 mở {@link GuidePanel} ở mọi màn hình, trận đang đánh thì tạm dừng.
+ * Người chưa thắng màn nào thì hướng dẫn tự mở lúc vào game và trước trận đầu tiên.
  */
 public class GameWindow extends JFrame {
 
@@ -71,6 +80,7 @@ public class GameWindow extends JFrame {
     private static final String LEVELS_CARD = "levels";
     private static final String MAP_CARD = "map";
     private static final String COMBAT_CARD = "combat";
+    private static final String GUIDE_CARD = "guide";
     private static final int SIDE_WIDTH = 340;
     private static final int BUTTON_HEIGHT = 40;
 
@@ -94,6 +104,13 @@ public class GameWindow extends JFrame {
     private long nextSeed;
     private CombatPanel combatPanel;
     private Timer combatWatcher;
+    private final GuidePanel guidePanel = new GuidePanel(this::closeGuide);
+    /** Màn hình đang hiện, không tính hướng dẫn: đóng hướng dẫn thì quay về đây. */
+    private String currentCard = LEVELS_CARD;
+    /** Trận đang tạm dừng vì mở hướng dẫn, {@code null} nếu không có. */
+    private transient CombatEncounter pausedByGuide;
+    /** Đã tự mở trang đánh zombie cho người mới chưa (mỗi lần mở game một lần). */
+    private boolean combatGuideShown;
 
     /**
      * Mở cửa sổ ở màn hình chọn màn.
@@ -109,13 +126,19 @@ public class GameWindow extends JFrame {
         }
         this.progress = progress;
         this.nextSeed = seed;
-        this.levelSelect = new LevelSelectPanel(progress, this::startLevel);
+        this.levelSelect = new LevelSelectPanel(progress, this::startLevel,
+                () -> openGuide(GuidePages.START_PAGE, "Đóng"));
         levelSelect.showProgress(progress);
         root.add(levelSelect, LEVELS_CARD);
         root.add(buildMapScreen(), MAP_CARD);
+        root.add(guidePanel, GUIDE_CARD);
+        bindGuideKey();
         setContentPane(root);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        cards.show(root, LEVELS_CARD);
+        showCard(LEVELS_CARD);
+        if (isNewPlayer()) {
+            openGuide(GuidePages.START_PAGE, "Chọn màn");
+        }
         pack();
         setLocationRelativeTo(null);
     }
@@ -136,7 +159,7 @@ public class GameWindow extends JFrame {
         supplyBox.setModel(new DefaultComboBoxModel<>(
                 engine.getState().getLevel().getLootLocations().toArray(new String[0])));
         mapPanel.showWarning(null);
-        cards.show(root, MAP_CARD);
+        showCard(MAP_CARD);
         refresh();
     }
 
@@ -145,6 +168,12 @@ public class GameWindow extends JFrame {
     // =====================================================================
 
     private JPanel buildMapScreen() {
+        ThemeButton guide = new ThemeButton("Hướng dẫn (F1)", null);
+        guide.setToolTipText("Xem cách chơi màn này");
+        guide.addActionListener(event -> openGuideHere());
+        mapPanel.setLayout(new FlowLayout(FlowLayout.LEFT, 12, 50)); // chừa dải cảnh báo trên cùng
+        mapPanel.add(guide);
+
         JPanel bottom = new JPanel(new BorderLayout());
         bottom.add(buildLogPanel(), BorderLayout.CENTER);
         bottom.add(algorithmPanel, BorderLayout.EAST);
@@ -325,7 +354,75 @@ public class GameWindow extends JFrame {
             combatPanel = null;
         }
         levelSelect.showProgress(progress);
-        cards.show(root, LEVELS_CARD);
+        showCard(LEVELS_CARD);
+    }
+
+    // =====================================================================
+    //  Hướng dẫn chơi (D-11)
+    // =====================================================================
+
+    private void bindGuideKey() {
+        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("F1"), GUIDE_CARD);
+        root.getActionMap().put(GUIDE_CARD, new AbstractAction() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                if (guidePanel.isVisible()) {
+                    closeGuide();
+                } else {
+                    openGuideHere();
+                }
+            }
+        });
+    }
+
+    // Mở đúng trang người chơi đang cần: đánh zombie, luật của màn đang chơi, hoặc trang đầu
+    private void openGuideHere() {
+        if (currentCard.equals(COMBAT_CARD)) {
+            openGuide(GuidePages.COMBAT_PAGE, "Đánh tiếp");
+        } else if (currentCard.equals(MAP_CARD)) {
+            int level = engine.getState().getLevel().getNumber();
+            openGuide(GuidePages.FIRST_LEVEL_PAGE + level - 1, "Chơi tiếp");
+        } else {
+            openGuide(GuidePages.START_PAGE, "Đóng");
+        }
+    }
+
+    private void openGuide(int page, String closeText) {
+        if (currentCard.equals(COMBAT_CARD)) {
+            CombatEncounter encounter = combatPanel.getEncounter();
+            if (encounter.isFinished()) {
+                return; // sắp về bản đồ, không chen màn hình khác vào
+            }
+            if (!encounter.isPaused()) {
+                combatPanel.getEngine().applyAction(encounter, CombatAction.PAUSE);
+                pausedByGuide = encounter;
+            }
+        }
+        guidePanel.open(page, closeText);
+        cards.show(root, GUIDE_CARD);
+        guidePanel.requestFocusInWindow();
+    }
+
+    private void closeGuide() {
+        cards.show(root, currentCard);
+        if (pausedByGuide != null) {
+            combatPanel.getEngine().applyAction(pausedByGuide, CombatAction.PAUSE); // PAUSE lần hai là chạy tiếp
+            pausedByGuide = null;
+        }
+        if (currentCard.equals(COMBAT_CARD)) {
+            combatPanel.requestFocusInWindow();
+        }
+    }
+
+    private void showCard(String card) {
+        currentCard = card;
+        cards.show(root, card);
+    }
+
+    private boolean isNewPlayer() {
+        return progress.getStars(1) == 0;
     }
 
     // =====================================================================
@@ -336,8 +433,12 @@ public class GameWindow extends JFrame {
         CombatEncounter encounter = engine.getState().getActiveEncounter();
         combatPanel = new CombatPanel(engine.getCombatEngine(), encounter);
         root.add(combatPanel, COMBAT_CARD);
-        cards.show(root, COMBAT_CARD);
+        showCard(COMBAT_CARD);
         combatPanel.requestFocusInWindow();
+        if (isNewPlayer() && !combatGuideShown) {
+            combatGuideShown = true;
+            openGuide(GuidePages.COMBAT_PAGE, "Vào trận");
+        }
 
         // CombatPanel tự tick trận; ở đây chỉ theo dõi khi nào trận kết thúc
         combatWatcher = new Timer(200, event -> {
@@ -359,7 +460,7 @@ public class GameWindow extends JFrame {
             root.remove(combatPanel);
             combatPanel = null;
         }
-        cards.show(root, MAP_CARD);
+        showCard(MAP_CARD);
         refresh();
     }
 
