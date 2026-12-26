@@ -92,7 +92,7 @@ Mỗi màn bắt người chơi dùng một ý DSA và có bảng mô phỏng th
 | P-08 | Phú | Ban đêm (màn 3), boss (màn 5) | P-06, P-07 | DONE |
 | P-09 | Phú | Test 5 profile, `CombatTestRunner` vào `test/`, `DSA_COMBAT.md` | P-08 | DONE |
 | D-09 | Đức | Màn hình chọn màn, sao 1–3, lưu tiến độ (`Properties`), thẻ giới thiệu DSA, ghép L-08 + P-07/P-08 | D-08, L-08, P-08 | DONE |
-| D-10 | Đức | Rút gọn còn 3 màn: BFS, DFS quay lui, Insertion Sort + Queue (bỏ màn cầu sập và màn cứu Mai) | D-09 | IN REVIEW |
+| D-10 | Đức | Rút gọn còn 3 màn: BFS, DFS quay lui, Insertion Sort + Queue (bỏ màn cầu sập và màn cứu Mai) | D-09 | DONE |
 
 **Mốc M4:** Clone mới → build → test → chọn màn 1 chơi tới màn 3; mỗi màn xem được thuật toán chạy từng bước.
 
