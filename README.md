@@ -41,6 +41,9 @@ từ vị trí hiện tại. Node đã thăm được tô xanh, số vàng là v
 
 ## Cách chơi
 
+Trong game có sẵn hướng dẫn cho người mới: tự mở ở lần chơi đầu, sau đó bấm **F1** hoặc nút **Hướng dẫn** ở bất kỳ
+màn hình nào (đang đánh nhau thì trận tạm dừng).
+
 - Bấm vào một địa điểm **kề** trên bản đồ để đi. Road có zombie (số cạnh đầu zombie trên đường) sẽ mở màn combat;
   thắng thì tới nơi và road được dọn sạch.
 - Màu road: xanh SAFE, cam DANGEROUS, đỏ INFESTED. Game còn hỗ trợ BLOCKED (nét đứt xám, dấu X: không đi được)
