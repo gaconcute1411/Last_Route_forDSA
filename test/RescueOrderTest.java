@@ -36,13 +36,13 @@ public final class RescueOrderTest {
     }
 
     private static void urgentFirst() {
-        Graph g = LevelMaps.level4();
+        Graph g = LevelMaps.level3();
         List<String> order = RescueOrderPlanner.order(g, "Garage", turns("Bank", 9, "Cinema", 4, "Dock", 7));
         TestUtils.checkEquals("fewest turns left goes first", List.of("Cinema", "Dock", "Bank"), order);
     }
 
     private static void tieBrokenByDistance() {
-        Graph g = LevelMaps.level4();
+        Graph g = LevelMaps.level3();
         // Bank cách Garage 2 road, Cinema 2 road, Dock 4 road
         TestUtils.checkEquals("distance Garage->Dock", 4, RescueOrderPlanner.distance(g, "Garage", "Dock"));
         List<String> order = RescueOrderPlanner.order(g, "Garage", turns("Dock", 5, "Bank", 5, "Cinema", 5));
@@ -50,7 +50,7 @@ public final class RescueOrderTest {
     }
 
     private static void unreachableGoesLast() {
-        Graph g = LevelMaps.level4();
+        Graph g = LevelMaps.level3();
         g.updateRoad("Pool", "Cinema", RoadStatus.BLOCKED, 0);
         g.updateRoad("Cinema", "Zoo", RoadStatus.BLOCKED, 0);
         TestUtils.checkEquals("Cinema cut off", RescueOrderPlanner.UNREACHABLE,
@@ -60,7 +60,7 @@ public final class RescueOrderTest {
     }
 
     private static void traceRecordsSwaps() {
-        Graph g = LevelMaps.level4();
+        Graph g = LevelMaps.level3();
         // Thứ tự ban đầu theo tên: Bank, Cinema, Dock → cần đưa Dock (khẩn nhất) lên đầu
         SearchTrace trace = RescueOrderPlanner.trace(g, "Garage", turns("Bank", 9, "Cinema", 6, "Dock", 2));
         int swaps = 0;
@@ -82,12 +82,12 @@ public final class RescueOrderTest {
     private static void invalidInput() {
         TestUtils.checkEquals("null graph: empty order", 0, RescueOrderPlanner.order(null, "Garage", Map.of()).size());
         TestUtils.checkEquals("unknown start: empty order", 0,
-                RescueOrderPlanner.order(LevelMaps.level4(), "Nowhere", Map.of("Bank", 1)).size());
+                RescueOrderPlanner.order(LevelMaps.level3(), "Nowhere", Map.of("Bank", 1)).size());
         Map<String, Integer> withNull = new HashMap<>();
         withNull.put("Bank", null);
         boolean thrown = false;
         try {
-            RescueOrderPlanner.order(LevelMaps.level4(), "Garage", withNull);
+            RescueOrderPlanner.order(LevelMaps.level3(), "Garage", withNull);
         } catch (IllegalArgumentException e) {
             thrown = true;
         }

@@ -26,7 +26,7 @@ public final class SearchTrace {
         return steps;
     }
 
-    /** Route tìm được; {@code null} với trace không tìm đường (thành phần liên thông, sắp xếp). */
+    /** Route tìm được; {@code null} với trace không tìm đường (sắp xếp). */
     public RouteResult getResult() {
         return result;
     }

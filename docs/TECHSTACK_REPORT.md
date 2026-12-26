@@ -28,10 +28,9 @@ Mục tiêu học thuật: **áp dụng cấu trúc dữ liệu và giải thu�
 | Đường ghé điểm tiếp tế | Chia 2 chặng, mỗi chặng DFS quay lui |
 | Sắp xếp inventory | Insertion Sort |
 | AI zombie | Máy trạng thái hữu hạn (FSM) |
-| Mô phỏng thuật toán từng bước (5 màn) | Ghi lại trạng thái Queue/Stack sau mỗi bước (`SearchTrace`) |
-| Màn 3: cầu sập, bờ nào còn tới được Haven | DFS tìm thành phần liên thông |
-| Màn 4: cứu ai trước | Insertion Sort theo hạn chờ rồi số road (BFS) |
-| Màn 4: xe chở survivor | Queue (FIFO): ai lên trước xuống trước |
+| Mô phỏng thuật toán từng bước (3 màn) | Ghi lại trạng thái Queue/Stack sau mỗi bước (`SearchTrace`) |
+| Màn 3: cứu ai trước | Insertion Sort theo hạn chờ rồi số road (BFS) |
+| Màn 3: xe chở survivor | Queue (FIFO): ai lên trước xuống trước |
 | HUD: 3 zombie gần nhất | `PriorityQueue` (min-heap) theo khoảng cách |
 
 ---
@@ -253,7 +252,7 @@ CHASE --(vào tầm đánh)--> ATTACK            bất kỳ trạng thái nào -
 | P | Tạm dừng |
 | M, -, + | Tắt/bật tiếng, chỉnh âm lượng |
 
-### 4.7 Chế độ 5 màn
+### 4.7 Chế độ 3 màn
 
 Mỗi màn bắt người chơi dùng một ý DSA. Bảng mô phỏng (`AlgorithmPanel`) dưới bản đồ cho bấm **Bước tiếp / Tự chạy / Làm lại** để xem thuật toán của màn chạy từ vị trí hiện tại, hiện Queue hoặc Stack ở mỗi bước. Bảng chỉ đọc lại các bước đã ghi trong `SearchTrace`; thuật toán của game và của bảng mô phỏng dùng chung một hàm nên kết quả luôn giống nhau.
 
@@ -261,12 +260,10 @@ Mỗi màn bắt người chơi dùng một ý DSA. Bảng mô phỏng (`Algorit
 |---|---|---|---|
 | 1 | Lối thoát đầu tiên | BFS + Queue | Xăng = số road ít nhất + 1, đi lòng vòng là hết xăng |
 | 2 | Hai con đường | DFS quay lui + Stack | Route ít road đi qua khu đầy zombie; route ít zombie dài hơn |
-| 3 | Thành phố chia cắt | DFS tìm thành phần liên thông | Cứ 2 lượt một cây cầu sập; phải sang bờ có Haven trước khi bị cô lập. Combat ban đêm |
-| 4 | Nhiều người kẹt lại | Insertion Sort + Queue | 3 survivor có hạn chờ; xe chở 2 người, ai lên trước xuống trước |
-| 5 | Phòng tuyến cuối | BFS tính lại route + Queue wave | Cứu Mai, road đổi theo lượt, boss ở wave cuối trên đường vào Stadium |
+| 3 | Nhiều người kẹt lại | Insertion Sort + Queue | 3 survivor có hạn chờ; xe chở 2 người, ai lên trước xuống trước |
 
 - **Mở màn và sao:** thắng màn trước mới mở màn sau. Sao = 1 khi thắng, +1 nếu còn từ 50 máu, +1 nếu không quá số lượt chuẩn. Tiến độ lưu bằng `Properties` (`game/ProgressStore`).
-- **Combat theo màn:** `CombatProfile.forLevel(level)` cho tỉ lệ Walker/Runner/Tank, số zombie cùng lúc, ban đêm và boss của từng màn.
+- **Combat theo màn:** `CombatProfile.forLevel(level)` cho tỉ lệ Walker/Runner/Tank, số zombie cùng lúc và tầm phát hiện của từng màn.
 - Chi tiết Big-O: [DSA_BIGO.md](DSA_BIGO.md) §9 (bản đồ, trace, thứ tự cứu) và [DSA_COMBAT.md](DSA_COMBAT.md) (wave, profile, boss).
 
 ---
@@ -278,31 +275,31 @@ Nhóm dùng **bộ test tự viết** (`test/TestUtils.java`) với các hàm `c
 | File | Nội dung | Số test |
 |---|---|---|
 | `BFSTest` | Kích thước bản đồ; 12 route mẫu (4 tuyến × 3 strategy); không đi qua BLOCKED; oracle "BFS ngắn nhất"; trường hợp biên, tham số null | 24 |
-| `DFSTest` | Liên thông; node bị cô lập bởi BLOCKED; chu trình; so khớp với BFS trên 169 cặp; kết quả ổn định và chỉ đọc | 32 |
+| `DFSTest` | Liên thông; node bị cô lập bởi BLOCKED; chu trình; so khớp với BFS trên 169 cặp; kết quả ổn định và chỉ đọc | 13 |
 | `UseCaseL01Test` | Kịch bản mission: safe zone, survivor, ambush, bị nhốt, bản đồ 900 node | 19 |
 | `RoutePlannerTest` | Evaluator; route mẫu; luật hòa; oracle trên mọi cặp; cắt nhánh; giới hạn tìm kiếm; ambush | 35 |
 | `InventoryTest` | Item, gộp cùng loại, giới hạn số lượng, dùng/bỏ đồ, chỉ đọc | 29 |
 | `ItemSpawnerTest` | Cùng seed cùng kết quả; tỉ lệ rơi đồ; mỗi nơi nhặt một lần | 21 |
 | `SupplyRouteTest` | Route ghé tiếp tế; oracle trên 2197 bộ điểm; ambush; nhặt đồ theo route | 18 |
-| `LevelMapsTest` | Bản đồ màn 1–4, route mong đợi của từng màn, cầu sập ở màn 3, `createCity` không đổi | 23 |
-| `SearchTraceTest` | Các bước BFS/DFS/thành phần liên thông; trace khớp kết quả `findRoute`/`RoutePlanner` | 37 |
-| `RescueOrderTest` | Thứ tự cứu màn 4 (hạn chờ → số road → tên), các bước đổi chỗ của Insertion Sort, đồ rơi theo màn | 18 |
+| `LevelMapsTest` | Bản đồ 3 màn, route mong đợi của từng màn, `createCity` không đổi | 15 |
+| `SearchTraceTest` | Các bước BFS/DFS; trace khớp kết quả `findRoute`/`RoutePlanner` | 24 |
+| `RescueOrderTest` | Thứ tự cứu màn 3 (hạn chờ → số road → tên), các bước đổi chỗ của Insertion Sort, đồ rơi theo màn | 18 |
 | `InventorySorterTest` | Hai cách sắp xếp, tính ổn định, so với `List.sort` | 10 |
 | `InventoryPanelTest` | Hiển thị, nút sắp xếp, nút "Dùng" không tự trừ đồ, icon 24 px | 16 |
 | `SpriteTest`, `SoundTest` | Ảnh đúng kích thước, không bị cắt viền; đủ file âm thanh và đọc được | 38 + 29 |
 | `GraphTest` | Road dùng chung hai chiều, `updateRoad`, version, chặn dữ liệu sai | 47 |
 | `GameStateTest` | Trạng thái ban đầu, rescue, ambush | 25 |
-| `CityMapPanelTest` | Vẽ bản đồ, chọn địa điểm, tô node đã thăm và vùng liên thông | 28 |
-| `AlgorithmPanelTest` | Bước tiếp / Làm lại, hiện Queue/Stack, không có trace | 16 |
+| `CityMapPanelTest` | Vẽ bản đồ, chọn địa điểm, tô node đã thăm | 22 |
+| `AlgorithmPanelTest` | Bước tiếp / Làm lại, hiện Queue/Stack, không có trace | 12 |
 | `GameEngineTest` | Di chuyển, nhặt đồ, combat, thắng / thua, tính lại route | 64 |
 | `MissionTest` | Chơi trọn mission | 20 |
-| `LevelTest` | 5 màn: xăng, lượt, road đổi theo lượt, cầu sập, xe FIFO, boss, thắng/thua | 70 |
+| `LevelTest` | 3 màn: xăng, lượt, hạn chờ, xe FIFO, thắng/thua | 48 |
 | `GameWindowTest` | Chọn route hiện trên bản đồ, có và không ghé tiếp tế | 10 |
-| `LevelSelectTest` | Mở màn lần lượt, sao, lưu/đọc tiến độ, chọn màn bị khóa | 32 |
+| `LevelSelectTest` | Mở màn lần lượt, sao, lưu/đọc tiến độ, chọn màn bị khóa | 28 |
 | `CombatTargetTest`, `CombatMoveTest`, `CombatControlsTest` | Ngắm bắn, tiến/lùi, phím điều khiển | 14 + 9 + 9 |
 | `CombatTestRunner` | 6 kịch bản combat bắt buộc (máu, tốc độ, Noise, wave hữu hạn, thua, cùng seed) | 1 (6 kịch bản) |
-| `CombatProfileTest` | Profile 5 màn, ban đêm, boss | 35 |
-| **Tổng** | | **710/710 PASS** |
+| `CombatProfileTest` | Profile 3 màn | 20 |
+| **Tổng** | | **638/638 PASS** |
 
 **Test hồi quy (regression):** chốt kết quả BFS hiện tại thành "đáp án mẫu". Khi Graph được sửa (task D-02), chỉ cần chạy lại test là biết hành vi cũ có bị phá không.
 
@@ -320,7 +317,7 @@ java -cp out AllTests        # chạy test
 java -cp out Main            # demo console BFS
 java -cp out ui.CombatPanel  # demo màn chiến đấu
 java -cp out ui.InventoryPanel  # demo balo
-java -cp out:. ui.GameWindow   # mở game, chọn 1 trong 5 màn (Windows: out;.)
+java -cp out:. ui.GameWindow   # mở game, chọn 1 trong 3 màn (Windows: out;.)
 ```
 
 ---
@@ -351,15 +348,15 @@ java -cp out:. ui.GameWindow   # mở game, chọn 1 trong 5 màn (Windows: out;
 | Tích hợp end-to-end: mission chơi được + `MissionTest` (D-06) | Đức | ✅ Hoàn thành |
 | Sửa lỗi combat C1–C4 trong audit, cân bằng NORMAL (PR #12) | Phú | ✅ Hoàn thành |
 | Giao diện, combat, âm thanh làm lại (D-07) | Đức | ✅ Hoàn thành |
-| Bản đồ màn 1–4, trace từng bước, thứ tự cứu, bảng mô phỏng (L-06..L-09) | Long | ✅ Hoàn thành |
-| `CombatProfile` 5 màn, HUD hàng đợi zombie, ban đêm, boss, test combat (P-06..P-09) | Phú | ✅ Hoàn thành |
+| Bản đồ các màn, trace từng bước, thứ tự cứu, bảng mô phỏng (L-06..L-09) | Long | ✅ Hoàn thành |
+| `CombatProfile` theo màn, HUD hàng đợi zombie, ban đêm, boss, test combat (P-06..P-09) | Phú | ✅ Hoàn thành |
 | Hệ thống màn, chọn màn, sao, lưu tiến độ (D-08, D-09) | Đức | ✅ Hoàn thành |
 
 ---
 
 ## 8. Hạn chế và hướng phát triển
 
-- **Hạn chế hiện tại:** 5 màn có bản đồ cố định, chưa có trình tạo bản đồ ngẫu nhiên; chưa lưu/tải giữa chừng một màn (chỉ lưu màn đã mở và số sao).
+- **Hạn chế hiện tại:** 3 màn có bản đồ cố định, chưa có trình tạo bản đồ ngẫu nhiên; chưa lưu/tải giữa chừng một màn (chỉ lưu màn đã mở và số sao).
 - **DFS liệt kê mọi đường đi** có độ phức tạp hàm mũ. Cách này chấp nhận được với bản đồ 13 node; với bản đồ lớn nên chuyển sang **Dijkstra** (trọng số là số zombie) với độ phức tạp O((V + E) log V) dùng `PriorityQueue`.
 - **Build:** có thể chuyển sang **Maven + JUnit 5** và thêm **GitHub Actions** để tự chạy test mỗi khi mở PR.
 - **Gameplay:** thêm độ khó EASY/HARD (tạo `CombatProfile` mới) và lưu/tải giữa màn.

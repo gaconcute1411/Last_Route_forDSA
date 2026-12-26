@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Màn hình chọn màn (D-09): 5 thẻ màn (khóa/mở, sao 1–3), bên dưới là thẻ giới thiệu ý DSA của màn
+ * Màn hình chọn màn (D-09): 3 thẻ màn (khóa/mở, sao 1–3), bên dưới là thẻ giới thiệu ý DSA của màn
  * đang chọn và nút "Bắt đầu".
  *
  * <p>Panel chỉ đọc {@link ProgressStore} và {@link LevelCatalog}; bấm "Bắt đầu" thì báo cho

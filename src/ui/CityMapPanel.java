@@ -40,7 +40,7 @@ import java.util.Set;
  * với danh sách tên địa điểm để tô đường đó lên bản đồ.
  *
  * <p>Mô phỏng thuật toán (D-08): {@link #setHighlight} tô các node đã thăm và đánh số các node đang
- * nằm trong Queue/Stack; {@link #setRegions} tô mỗi thành phần liên thông một màu.
+ * nằm trong Queue/Stack.
  *
  * <p>Chuyển động (route chảy, road đỏ nhấp nháy, nhân vật đi) chỉ là hình ảnh, tính từ đồng hồ.
  */
@@ -61,13 +61,9 @@ public class CityMapPanel extends JPanel {
     private static final int WALK_MS = 700;
     private static final int PERSON_SIZE = 52;
     private static final int SPRITE_SIZE = 256;
-    /** Màu tô từng thành phần liên thông (vùng thứ i dùng màu i, hết màu thì quay vòng). */
-    private static final Color[] REGION_COLORS = {
-            new Color(80, 200, 255), new Color(255, 170, 60), new Color(170, 120, 255),
-            new Color(120, 230, 120), new Color(255, 110, 150)};
     private static final Color VISITED_FILL = new Color(80, 200, 255, 90);
     /**
-     * Địa điểm của màn 1–4 chưa có ảnh riêng: mượn ảnh của địa điểm cùng kiểu ở bản đồ thành phố.
+     * Địa điểm của 3 màn chưa có ảnh riêng: mượn ảnh của địa điểm cùng kiểu ở bản đồ thành phố.
      */
     private static final Map<String, String> ICON_OF = Map.ofEntries(
             Map.entry("Pharmacy", "Hospital"), Map.entry("Parking", "Highway"), Map.entry("Market", "Store"),
@@ -75,10 +71,7 @@ public class CityMapPanel extends JPanel {
             Map.entry("Camp", "Church"), Map.entry("Alley", "Apartment"), Map.entry("Subway", "Highway"),
             Map.entry("Clinic", "Hospital"), Map.entry("Mall", "Store"), Map.entry("Tunnel", "Highway"),
             Map.entry("Plaza", "Stadium"), Map.entry("Farm", "Harbor"), Map.entry("Shelter", "Bunker"),
-            Map.entry("Motel", "Apartment"), Map.entry("Depot", "Factory"), Map.entry("Library", "School"),
-            Map.entry("Docks", "Harbor"), Map.entry("Mill", "Factory"), Map.entry("Tower", "Police"),
-            Map.entry("Museum", "Church"), Map.entry("Rail", "Airport"), Map.entry("Arena", "Stadium"),
-            Map.entry("Haven", "SafeZone"), Map.entry("Bakery", "Store"), Map.entry("Pool", "Stadium"),
+            Map.entry("Bakery", "Store"), Map.entry("Pool", "Stadium"),
             Map.entry("Bank", "Police"), Map.entry("Hotel", "Apartment"), Map.entry("Cinema", "School"),
             Map.entry("Lab", "Hospital"), Map.entry("Zoo", "Harbor"), Map.entry("Mart", "Store"),
             Map.entry("Dock", "Harbor"), Map.entry("Fort", "Bunker"));
@@ -105,7 +98,6 @@ public class CityMapPanel extends JPanel {
     private String warning;
     private transient Set<String> highlighted = Set.of();
     private transient List<String> container = List.of();
-    private transient List<Set<String>> regions = List.of();
 
     // ----- Chỉ dùng để vẽ -----
     private final Timer animation = new Timer(FRAME_MS, event -> onFrame());
@@ -234,22 +226,9 @@ public class CityMapPanel extends JPanel {
         repaint();
     }
 
-    /**
-     * Tô mỗi thành phần liên thông một màu (màn 3). {@code null} hoặc rỗng để xóa.
-     */
-    public void setRegions(List<Set<String>> components) {
-        this.regions = components == null ? List.of() : List.copyOf(components);
-        repaint();
-    }
-
     /** Các node đang được tô là đã thăm (chỉ đọc). */
     public Set<String> getHighlighted() {
         return highlighted;
-    }
-
-    /** Các vùng đang được tô (chỉ đọc). */
-    public List<Set<String>> getRegions() {
-        return regions;
     }
 
     // =====================================================================
@@ -502,14 +481,8 @@ public class CityMapPanel extends JPanel {
         return ICON_OF.getOrDefault(name, name);
     }
 
-    // Màu vùng liên thông (nếu có) rồi lớp xanh của node đã thăm
+    // Lớp xanh của node đã thăm
     private void drawAlgorithmFill(Graphics2D g, String name, Point p, int r) {
-        for (int i = 0; i < regions.size(); i++) {
-            if (regions.get(i).contains(name)) {
-                g.setColor(UiTheme.alpha(REGION_COLORS[i % REGION_COLORS.length], 130));
-                g.fillOval(p.x - r, p.y - r, 2 * r, 2 * r);
-            }
-        }
         if (highlighted.contains(name)) {
             g.setColor(VISITED_FILL);
             g.fillOval(p.x - r, p.y - r, 2 * r, 2 * r);

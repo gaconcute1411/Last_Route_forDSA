@@ -47,7 +47,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Cửa sổ chính (D-06, D-09): màn hình chọn màn, rồi Map View + bảng mô phỏng thuật toán + Inventory
@@ -451,18 +450,17 @@ public class GameWindow extends JFrame {
         algorithmPanel.setTrace(traceFor(state), traceTitle(state), containerKindFor(algorithm));
     }
 
-    private void onAlgorithmStep(SearchStep step, List<Set<String>> regions) {
+    private void onAlgorithmStep(SearchStep step) {
         if (step == null) {
             mapPanel.setHighlight(null, null);
         } else {
             mapPanel.setHighlight(new HashSet<>(step.getVisited()), step.getContainer());
         }
-        mapPanel.setRegions(regions);
     }
 
     /**
      * Trace cho bảng mô phỏng của màn đang chơi, tính từ vị trí hiện tại tới mục tiêu. Chỉ đọc state.
-     * Màn 4 khi không còn ai chờ thì chiếu BFS về Safe Zone.
+     * Màn 3 khi không còn ai chờ thì chiếu BFS về Safe Zone.
      */
     public static SearchTrace traceFor(GameState state) {
         String from = state.getPlayer().getLocation();
@@ -470,8 +468,6 @@ public class GameWindow extends JFrame {
         switch (state.getLevel().getAlgorithm()) {
             case DFS_BACKTRACK:
                 return DFS.traceLowestZombies(state.getGraph(), from, to);
-            case CONNECTED_COMPONENTS:
-                return DFS.traceComponents(state.getGraph());
             case RESCUE_ORDER:
                 if (!state.getWaitingSurvivors().isEmpty()) {
                     return RescueOrderPlanner.trace(state.getGraph(), from, turnsLeftByLocation(state));
@@ -494,7 +490,6 @@ public class GameWindow extends JFrame {
     public static AlgorithmPanel.ContainerKind containerKindFor(LevelAlgorithm algorithm) {
         switch (algorithm) {
             case DFS_BACKTRACK:
-            case CONNECTED_COMPONENTS:
                 return AlgorithmPanel.ContainerKind.STACK;
             case RESCUE_ORDER:
                 return AlgorithmPanel.ContainerKind.LIST;
@@ -508,8 +503,6 @@ public class GameWindow extends JFrame {
         switch (state.getLevel().getAlgorithm()) {
             case DFS_BACKTRACK:
                 return "DFS quay lui: " + route;
-            case CONNECTED_COMPONENTS:
-                return "DFS tìm vùng liên thông";
             case RESCUE_ORDER:
                 return state.getWaitingSurvivors().isEmpty() ? "BFS: " + route : "Insertion Sort: thứ tự cứu";
             default:

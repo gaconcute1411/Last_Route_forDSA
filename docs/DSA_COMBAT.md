@@ -14,7 +14,7 @@ Ký hiệu: **N** = tổng số zombie của wave, **A** = số zombie đang ho�
 | `WaveManager.update` | Lấy tối đa một zombie ở đầu queue để đưa ra sân | O(1) | O(1) phụ |
 | `CombatPanel.nearestZombies` | `PriorityQueue` (min-heap) theo khoảng cách, hòa thì theo id | Tạo heap bằng cách thêm A phần tử O(A log A); lấy k con O(k log A) | O(A) |
 | `CombatSnapshot` | Sao chép từng zombie đang hoạt động và tối đa 5 zombie sắp ra | O(A + min(5, Q)) = O(A) | O(A + min(5, Q)) = O(A) |
-| `CombatProfile.forLevel` | Tra cứu mảng cố định 5 phần tử | O(1) | O(1) |
+| `CombatProfile.forLevel` | Tra cứu mảng cố định 3 phần tử | O(1) | O(1) |
 | `ZombieAI.update` | Máy trạng thái trên một zombie | O(1) | O(1) |
 
 ## 2. Queue spawn và nhịp wave
@@ -46,17 +46,15 @@ Mỗi lần engine trả kết quả, `CombatSnapshot` sao chép trạng thái s
 
 ## 5. Hồ sơ combat theo level
 
-`CombatProfile` là đối tượng bất biến, giữ tỷ lệ ba loại zombie, giới hạn zombie đồng thời, tầm phát hiện, thông tin ban đêm và boss. `forLevel` kiểm tra level thuộc 1..5 rồi lấy hồ sơ từ mảng, O(1).
+`CombatProfile` là đối tượng bất biến, giữ tỷ lệ ba loại zombie, giới hạn zombie đồng thời, tầm phát hiện, thông tin ban đêm và boss. `forLevel` kiểm tra level thuộc 1..3 rồi lấy hồ sơ từ mảng, O(1).
 
 | Level | WALKER / RUNNER / TANK | Tối đa cùng lúc | Tầm phát hiện | Bối cảnh |
 |---:|---:|---:|---:|---|
 | 1 | 77% / 20% / 3% | 4 | 6.0 m | Bình thường |
 | 2 | 70% / 23% / 7% | 5 | 6.5 m | Bình thường |
-| 3 | 63% / 26% / 11% | 5 | 4.5 m | Ban đêm; tầm nhìn 12 m |
-| 4 | 56% / 29% / 15% | 6 | 7.5 m | Bình thường |
-| 5 | 49% / 32% / 19% | 6 | 8.0 m | Có boss |
+| 3 | 56% / 29% / 15% | 6 | 7.5 m | Bình thường |
 
-Level ngoài khoảng này bị từ chối bằng `IllegalArgumentException`; `forLevelClamped` là lựa chọn riêng nếu caller muốn kẹp level về biên hợp lệ.
+Ban đêm và boss vẫn là tùy chọn của `CombatProfile` tùy chỉnh, 3 màn chính không dùng. Level ngoài khoảng này bị từ chối bằng `IllegalArgumentException`; `forLevelClamped` là lựa chọn riêng nếu caller muốn kẹp level về biên hợp lệ.
 
 ## 6. Wave, AI và chi phí mỗi tick
 

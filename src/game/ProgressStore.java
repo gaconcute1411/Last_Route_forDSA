@@ -9,7 +9,7 @@ import java.nio.file.Paths;
 import java.util.Properties;
 
 /**
- * Tiến độ 5 màn (D-09): số sao tốt nhất của mỗi màn, lưu vào file bằng {@link Properties}
+ * Tiến độ 3 màn (D-09): số sao tốt nhất của mỗi màn, lưu vào file bằng {@link Properties}
  * (dạng {@code level.1.stars=3}).
  *
  * <p>Luật mở màn: màn 1 luôn mở; màn n mở khi màn n - 1 đã thắng (có ít nhất 1 sao).
@@ -54,7 +54,7 @@ public class ProgressStore {
         }
     }
 
-    /** {@code true} nếu màn đã mở: màn 1, hoặc màn trước đã thắng. Ngoài 1..5 là false. */
+    /** {@code true} nếu màn đã mở: màn 1, hoặc màn trước đã thắng. Ngoài 1..3 là false. */
     public boolean isUnlocked(int level) {
         if (level < 1 || level > LevelCatalog.LEVEL_COUNT) {
             return false;
@@ -67,7 +67,7 @@ public class ProgressStore {
      *
      * @param stars 1..3
      * @return {@code true} nếu lưu file thành công (dù không có kỷ lục mới)
-     * @throws IllegalArgumentException nếu level ngoài 1..5 hoặc stars ngoài 1..3
+     * @throws IllegalArgumentException nếu level ngoài 1..3 hoặc stars ngoài 1..3
      */
     public boolean recordWin(int level, int stars) {
         if (level < 1 || level > LevelCatalog.LEVEL_COUNT || stars < 1 || stars > 3) {
@@ -86,7 +86,7 @@ public class ProgressStore {
                 Files.createDirectories(parent);
             }
             try (OutputStream out = Files.newOutputStream(file)) {
-                properties.store(out, "Last Route - tien do 5 man");
+                properties.store(out, "Last Route - tien do 3 man");
             }
             return true;
         } catch (IOException e) {

@@ -1,28 +1,25 @@
 import combat.CombatProfile;
 
-/** Kiểm tra cấu hình độ khó và bối cảnh của năm màn combat. */
+/** Kiểm tra cấu hình độ khó và bối cảnh của ba màn combat. */
 public final class CombatProfileTest {
 
     private static final int[][] EXPECTED_RATIOS = {
             {77, 20, 3},
             {70, 23, 7},
-            {63, 26, 11},
-            {56, 29, 15},
-            {49, 32, 19}
+            {56, 29, 15}
     };
 
-    private static final int[] EXPECTED_MAX_ZOMBIES = {4, 5, 5, 6, 6};
-    private static final double[] EXPECTED_DETECTION_RANGES = {6.0, 6.5, 4.5, 7.5, 8.0};
+    private static final int[] EXPECTED_MAX_ZOMBIES = {4, 5, 6};
+    private static final double[] EXPECTED_DETECTION_RANGES = {6.0, 6.5, 7.5};
 
     private CombatProfileTest() {
     }
 
-    /** Kiểm tra tỷ lệ zombie, giới hạn sân, tầm phát hiện, đêm, boss và level không hợp lệ. */
+    /** Kiểm tra tỷ lệ zombie, giới hạn sân, tầm phát hiện và level không hợp lệ. */
     public static void run() {
         System.out.println("CombatProfileTest");
         checkLevels();
-        checkNightLevel();
-        checkBossLevel();
+        checkNoNightOrBoss();
         checkInvalidLevels();
     }
 
@@ -45,20 +42,11 @@ public final class CombatProfileTest {
         }
     }
 
-    private static void checkNightLevel() {
-        CombatProfile levelThree = CombatProfile.forLevel(3);
-        TestUtils.check("level 3 is at night", levelThree.isNight());
-        TestUtils.checkEquals("level 3 night detection range", 4.5,
-                levelThree.getDetectionRange());
-        TestUtils.checkEquals("level 3 visibility range", 12.0,
-                levelThree.getVisibilityRange());
-    }
-
-    private static void checkBossLevel() {
+    // 3 màn đều ban ngày và không có boss; hai tính năng này chỉ bật bằng hồ sơ tùy chỉnh
+    private static void checkNoNightOrBoss() {
         for (int level = CombatProfile.MIN_LEVEL; level <= CombatProfile.MAX_LEVEL; level++) {
-            boolean expectedHasBoss = level == CombatProfile.MAX_LEVEL;
-            TestUtils.checkEquals("level " + level + " hasBoss", expectedHasBoss,
-                    CombatProfile.forLevel(level).hasBoss());
+            CombatProfile profile = CombatProfile.forLevel(level);
+            TestUtils.check("level " + level + " is by day without a boss", !profile.isNight() && !profile.hasBoss());
         }
     }
 

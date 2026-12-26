@@ -19,8 +19,6 @@ public final class SearchStep {
         VISIT,
         /** DFS: rút node khỏi stack, quay lại node trước đó. */
         BACKTRACK,
-        /** Thành phần liên thông: bắt đầu một vùng mới từ node này. */
-        NEW_COMPONENT,
         /** Sắp xếp: hai phần tử vừa đổi chỗ, node là phần tử được dời lên trước. */
         SWAP,
         /** Kết thúc: tìm thấy đích (hoặc đã xét hết). */

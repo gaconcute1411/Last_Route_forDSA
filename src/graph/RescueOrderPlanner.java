@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Chọn thứ tự đi cứu nhiều survivor ở màn 4 (L-09).
+ * Chọn thứ tự đi cứu nhiều survivor ở màn 3 (L-09).
  *
  * <p>Luật ưu tiên: ai còn ít lượt chờ hơn (khẩn hơn) đi trước; bằng nhau thì ai gần hơn
  * (số road ít nhất, tính bằng BFS) đi trước; vẫn bằng thì theo tên.

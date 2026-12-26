@@ -13,10 +13,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Bảng mô phỏng thuật toán (L-08): cho người chơi bấm "Bước tiếp" để xem BFS/DFS/sắp xếp chạy
@@ -24,7 +21,7 @@ import java.util.Set;
  *
  * <p>Panel CHỈ ĐỌC {@link SearchTrace} đã ghi sẵn: không chạy lại thuật toán, không sửa Graph.
  * Mỗi lần đổi bước, panel báo cho {@link StepListener} để bản đồ tô node đã thăm, đánh số
- * node trong container và tô vùng liên thông.
+ * node trong container.
  */
 public class AlgorithmPanel extends JPanel {
 
@@ -50,11 +47,8 @@ public class AlgorithmPanel extends JPanel {
 
     /** Nơi nhận bước mới (bản đồ dùng để tô). */
     public interface StepListener {
-        /**
-         * @param step    bước đang hiện, {@code null} khi chưa có trace
-         * @param regions các vùng liên thông đã tìm được tới bước này (rỗng nếu trace không chia vùng)
-         */
-        void onStep(SearchStep step, List<Set<String>> regions);
+        /** @param step bước đang hiện, {@code null} khi chưa có trace */
+        void onStep(SearchStep step);
     }
 
     private final transient StepListener listener;
@@ -173,30 +167,8 @@ public class AlgorithmPanel extends JPanel {
     }
 
     private void showCurrent() {
-        SearchStep step = getStep();
-        List<Set<String>> regions = List.of();
-        if (trace != null) {
-            regions = regionsUpTo(trace.getSteps(), index);
-        }
-        listener.onStep(step, regions);
+        listener.onStep(getStep());
         repaint();
-    }
-
-    /**
-     * Các vùng liên thông đã tìm được tính tới bước {@code last}: mỗi bước NEW_COMPONENT mở một vùng mới,
-     * các bước VISIT sau đó thuộc vùng đó. Trace không có NEW_COMPONENT thì trả rỗng. O(S).
-     */
-    public static List<Set<String>> regionsUpTo(List<SearchStep> steps, int last) {
-        List<Set<String>> regions = new ArrayList<>();
-        for (int i = 0; i <= last && i < steps.size(); i++) {
-            SearchStep step = steps.get(i);
-            if (step.getKind() == SearchStep.Kind.NEW_COMPONENT) {
-                regions.add(new LinkedHashSet<>());
-            } else if (step.getKind() == SearchStep.Kind.VISIT && !regions.isEmpty()) {
-                regions.get(regions.size() - 1).add(step.getNode());
-            }
-        }
-        return regions;
     }
 
     /** Lời mô tả bằng tiếng Việt cho một bước. */
@@ -212,8 +184,6 @@ public class AlgorithmPanel extends JPanel {
                 return describeVisit(node, kind);
             case BACKTRACK:
                 return "Quay lui: lấy " + node + " ra khỏi ĐỈNH stack.";
-            case NEW_COMPONENT:
-                return node + " chưa thuộc vùng nào: bắt đầu một vùng mới.";
             case SWAP:
                 return "Đổi chỗ: " + node + " khẩn hơn nên lên trước.";
             default:
