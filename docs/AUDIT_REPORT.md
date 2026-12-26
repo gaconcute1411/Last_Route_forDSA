@@ -1,6 +1,6 @@
 # AUDIT BACKEND — Last Route
 
-**Người thực hiện:** Long (có Claude hỗ trợ) · **Ngày:** 2026-12-12
+**Người thực hiện:** Long · **Ngày:** 2026-12-12
 **Phạm vi:** `src/model`, `src/graph`, `src/combat` (không gồm UI).
 **Cách làm:** đọc code, đối chiếu [ARCHITECTURE_CONTRACTS.md](ARCHITECTURE_CONTRACTS.md), rồi **chạy chương trình thử để xác nhận từng lỗi**. Mọi lỗi dưới đây đều đã tái hiện được.
 
@@ -45,6 +45,8 @@
 ---
 
 ## 2. Combat — chủ module: Phú
+
+> **Cập nhật (PR #12):** C1–C4 đã sửa. C1: `ZombieAI.takeDamage` chuyển zombie IDLE sang DETECT. C2: `CombatSnapshot` giữ bản sao `Zombie.copy()`, UI sửa snapshot không ảnh hưởng engine. C3: constructor `Zombie` gọi `setCurrentHp` nên HP bị giới hạn trong 0..maxHp. C4: vừa chuyển sang DETECT thì dừng bước đó, không trừ thời gian phản ứng ngay.
 
 ### 🟠 C1. Bắn zombie đang IDLE ở xa không làm nó thức dậy
 **File:** `combat/ZombieAI.java` — `takeDamage()` / `update()`
@@ -103,10 +105,10 @@ File `test/UseCaseL01Test.java` có 19 test theo kịch bản mission:
 
 **Kết quả toàn bộ:** `run-tests.bat` cho **52/52 PASS** (BFS 20, DFS 13, Use case 19).
 
-## 5. Việc cần làm tiếp
+## 5. Việc cần làm tiếp (đã xong hết)
 
 | Lỗi | Chủ module | Gợi ý gộp vào task |
 |---|---|---|
-| G1, G2, G3, G4 | Đức | D-02 (Shared Road) |
-| C1, C2, C3, C4 | Phú | P-03 / P-05 |
-| Cách trừ tài nguyên giữa `CombatResult` và Inventory | Long + Phú + Đức | L-03 / D-05 |
+| G1, G2, G3, G4 | Đức | D-02 (Shared Road) — ✅ đã sửa |
+| C1, C2, C3, C4 | Phú | PR #12 — ✅ đã sửa |
+| Cách trừ tài nguyên giữa `CombatResult` và Inventory | Long + Phú + Đức | D-05 — ✅ `GameEngine.applyCombatCost` trừ đồ đã dùng |

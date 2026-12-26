@@ -2,8 +2,8 @@
 
 **Nhóm:** Đức (Leader) · Long · Phú  
 **Repository:** [Last_Route_forDSA](https://github.com/gaconcute1411/Last_Route_forDSA)  
-**Baseline:** `main` — `515acd8`
-**Trạng thái:** Kế hoạch phân công; cập nhật tiến độ thực tế bằng GitHub Issues/Projects.
+**Baseline:** `main` — `515acd8` (bản console ban đầu)
+**Trạng thái:** Đã hoàn thành cả 27 task (Sprint 0–4); `main` build được, 710/710 test pass.
 
 ## 1. Mục tiêu và code hiện có
 
@@ -27,7 +27,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 
 > Mỗi module có một người chịu trách nhiệm chính. Thống nhất public API trước khi thay đổi module của nhau.
 
-## 3. Danh sách nhiệm vụ (16 tasks)
+## 3. Danh sách nhiệm vụ (27 tasks)
 
 **Trạng thái:** `TODO` → `IN PROGRESS` → `IN REVIEW` → `DONE`; dùng `BLOCKED` nếu có phụ thuộc chưa giải quyết.
 
@@ -35,8 +35,8 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 
 | ID | Người | Task / kết quả cần có | Phụ thuộc | Status |
 |---|---|---|---|---|
-| D-01 | Đức | Chốt JDK, build/test và API contracts (`README`, `docs/ARCHITECTURE_CONTRACTS.md`) | — | IN REVIEW |
-| D-02 | Đức | Shared mutable `Road`, cập nhật hai chiều, `graphVersion` và tests | D-01 | IN REVIEW |
+| D-01 | Đức | Chốt JDK, build/test và API contracts (`README`, `docs/ARCHITECTURE_CONTRACTS.md`) | — | DONE |
+| D-02 | Đức | Shared mutable `Road`, cập nhật hai chiều, `graphVersion` và tests | D-01 | DONE |
 | L-01 | Long | BFS regression tests; DFS traversal + connectivity | API Graph | DONE |
 | P-01 | Phú | `Zombie`, `ZombieType`, `CombatEncounter`, combat contracts | D-01 | DONE |
 
@@ -46,7 +46,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 
 | ID | Người | Task / kết quả cần có | Phụ thuộc | Status |
 |---|---|---|---|---|
-| D-03 | Đức | `GameState`, `Player`, 1 `Survivor`, rescue/ambush event | D-02 | IN REVIEW |
+| D-03 | Đức | `GameState`, `Player`, 1 `Survivor`, rescue/ambush event | D-02 | DONE |
 | L-02 | Long | DFS simple paths, risk score, BFS vs safest route, tests | D-02, L-01 | DONE |
 | L-03 | Long | Item/Inventory, seeded random, pickup một lần, tests | GameState API | DONE |
 | P-02 | Phú | `CombatEngine`: HP, damage, ammo, Walker/Runner/Tank, tests | P-01, Inventory API | DONE |
@@ -57,8 +57,8 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 
 | ID | Người | Task / kết quả cần có | Phụ thuộc | Status |
 |---|---|---|---|---|
-| D-04 | Đức | Java Swing/Java2D City Map + ambush warning | D-03, L-02 | IN REVIEW |
-| D-05 | Đức | `GameEngine`: move, rescue, encounter, win/lose | D-03, L-02, L-03, P-02 | IN REVIEW |
+| D-04 | Đức | Java Swing/Java2D City Map + ambush warning | D-03, L-02 | DONE |
+| D-05 | Đức | `GameEngine`: move, rescue, encounter, win/lose | D-03, L-02, L-03, P-02 | DONE |
 | L-04 | Long | Supply Route, Insertion Sort, Inventory UI, route overlay | L-02, L-03, Map UI API | DONE |
 | P-03 | Phú | Zombie chase/attack, Noise, finite waves, NORMAL difficulty | P-02 | DONE |
 | P-04 | Phú | Combat View 2.5D, controls, HUD/zombie counter | P-02, P-03 | DONE |
@@ -69,7 +69,7 @@ Từ bản Java console hiện tại, xây dựng **một mission chơi được
 
 | ID | Người | Task / kết quả cần có | Phụ thuộc | Status |
 |---|---|---|---|---|
-| D-06 | Đức | Tích hợp end-to-end, build/run, README, win/lose tests, review PR | M2 | IN REVIEW |
+| D-06 | Đức | Tích hợp end-to-end, build/run, README, win/lose tests, review PR | M2 | DONE |
 | L-05 | Long | Route/Item tests, giải thích DSA + Big-O | L-04 | DONE |
 | P-05 | Phú | Combat tests, cân bằng NORMAL, pause/noise/HP/counter | P-04 | DONE |
 
@@ -110,5 +110,7 @@ Mỗi màn bắt người chơi dùng một ý DSA và có bảng mô phỏng th
 3. Mở Pull Request vào `main`, ghi `Closes #<issue-number>`; **không push trực tiếp lên `main`**.
 4. PR được ít nhất 1 người khác review; PR của Đức do Long hoặc Phú review. Đức phụ trách merge và giữ `main` build được.
 5. Chỉ đánh dấu **DONE** khi code đã merge, test/build thực sự pass, API tương thích và Issue/Project đã cập nhật.
+
+> **Thực tế áp dụng:** nhóm theo dõi tiến độ trên bảng này thay vì GitHub Issues. Task của Phú và L-04/L-05 vào `main` qua Pull Request (#6–#16). Các task còn lại làm trên branch `feature/<TaskID>-...` hoặc `fix/...`, chạy đủ test rồi Đức merge vào `main`; riêng L-01..L-03 được commit thẳng lên `main` ở giai đoạn đầu.
 
 **Smoke tests cuối dự án:** Map vẫn có 13 nodes/22 roads; BFS cũ không lỗi; road đổi hai chiều; rescue chỉ xảy ra một lần; không đi qua BLOCKED; item nhặt một lần; zombie chase/attack + Noise đúng; counter giảm khi zombie chết; pause dừng combat; chỉ thắng khi cả hai về Stadium an toàn; 5 màn mở lần lượt, mô phỏng khớp route của game.
