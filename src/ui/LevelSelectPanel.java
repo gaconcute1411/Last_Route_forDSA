@@ -22,7 +22,7 @@ import java.util.List;
 
 /**
  * Màn hình chọn màn (D-09): 3 thẻ màn (khóa/mở, sao 1–3), bên dưới là thẻ giới thiệu ý DSA của màn
- * đang chọn và nút "Bắt đầu".
+ * đang chọn, nút "Hướng dẫn chơi" và nút "Bắt đầu".
  *
  * <p>Panel chỉ đọc {@link ProgressStore} và {@link LevelCatalog}; bấm "Bắt đầu" thì báo cho
  * {@link StartListener}, GameWindow tạo ván mới.
@@ -50,11 +50,12 @@ public class LevelSelectPanel extends JPanel {
     private int selected = 1;
 
     /**
+     * @param onGuide chạy khi bấm "Hướng dẫn chơi"
      * @throws IllegalArgumentException nếu tham số null
      */
-    public LevelSelectPanel(ProgressStore progress, StartListener listener) {
-        if (progress == null || listener == null) {
-            throw new IllegalArgumentException("progress và listener không được null");
+    public LevelSelectPanel(ProgressStore progress, StartListener listener, Runnable onGuide) {
+        if (progress == null || listener == null || onGuide == null) {
+            throw new IllegalArgumentException("progress, listener và onGuide không được null");
         }
         this.progress = progress;
         this.listener = listener;
@@ -64,9 +65,13 @@ public class LevelSelectPanel extends JPanel {
         ThemeButton start = new ThemeButton("Bắt đầu", UiTheme.image("ui/icon_new_game.png"));
         start.setPreferredSize(new Dimension(200, 46));
         start.addActionListener(event -> startSelected());
-        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        ThemeButton guide = new ThemeButton("Hướng dẫn chơi", null);
+        guide.setPreferredSize(new Dimension(200, 46));
+        guide.addActionListener(event -> onGuide.run());
+        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.CENTER, 16, 0));
         bottom.setOpaque(false);
         bottom.setBorder(BorderFactory.createEmptyBorder(0, 0, 40, 0));
+        bottom.add(guide);
         bottom.add(start);
         add(bottom, BorderLayout.SOUTH);
         MouseAdapter mouse = new MouseAdapter() {

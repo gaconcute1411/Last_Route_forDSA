@@ -71,7 +71,7 @@ public final class LevelSelectTest {
     private static void levelSelectPanel(Path file) {
         ProgressStore store = new ProgressStore(file);
         List<Integer> started = new ArrayList<>();
-        LevelSelectPanel panel = new LevelSelectPanel(store, started::add);
+        LevelSelectPanel panel = new LevelSelectPanel(store, started::add, () -> { });
         panel.setSize(1220, 760);
         panel.showProgress(store);
         TestUtils.checkEquals("selects the highest open level", 1, panel.getSelectedLevel());

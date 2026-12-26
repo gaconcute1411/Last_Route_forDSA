@@ -2099,7 +2099,7 @@ public class CombatPanel extends JPanel {
         Color hint = new Color(220, 224, 232, 150);
         text(g, "SPACE  dùng " + item.label + "     1-5  đổi món     F  đổi súng/dao", (float) pad, (float) hintY1,
                 font(12 * u), UiTheme.TEXT);
-        text(g, "W / S  tiến, lùi     A / D  xoay     P  tạm dừng     - / + / M  âm lượng", (float) pad, (float) hintY2, font(12 * u), hint);
+        text(g, "W / S  tiến, lùi     A / D  xoay     P  tạm dừng     F1  hướng dẫn     - / + / M  âm lượng", (float) pad, (float) hintY2, font(12 * u), hint);
     }
 
     private static Color noiseColor(int noise) {
